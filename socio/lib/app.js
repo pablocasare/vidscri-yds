@@ -83,6 +83,16 @@ function createApp(opts) {
       if (!s || s.exp < now()) return null;
       return D.members[s.id] || null;
     }
+    // borrar una foto solo cuando el cambio ya está guardado: se ejecuta con lo pendiente (finish),
+    // que solo corre tras guardar bien. Si el guardado o el borrado de las copias falla, la foto sigue ahí.
+    function dropPhoto(f) {
+      tx.after(async () => {
+        for (let i = 0; ; i++) {
+          try { return await tx.photos.del(f); }
+          catch (e) { if (i) { console.error("no se pudo borrar la foto " + f, e); return; } }
+        }
+      });
+    }
     function need() { const m = me(); if (!m) throw new HttpError(401, "sin sesión"); return m; }
     const connectionsOf = (mid) => Object.values(D.intros).filter((i) => i.from === mid || i.to === mid);
     const blocked = (a, b) => D.blocks.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
@@ -199,7 +209,7 @@ function createApp(opts) {
         if (Array.isArray(b.prompts)) m.prompts = b.prompts.slice(0, 3).map((p) => ({ q: Number.isInteger(p && p.q) && L.prompts[p.q] ? p.q : -1, a: str(p && p.a, 200) })).filter((p) => p.q >= 0 && p.a);
         if (Array.isArray(b.photos)) {
           const keep = b.photos.filter((f) => (m.photos || []).includes(f)).slice(0, 3);
-          for (const f of m.photos || []) if (!keep.includes(f)) await tx.photos.del(f);
+          for (const f of m.photos || []) if (!keep.includes(f)) dropPhoto(f);
           m.photos = keep;
         }
         if (L.cities[b.city]) m.city = b.city;
@@ -213,7 +223,8 @@ function createApp(opts) {
         for (const [k, s] of Object.entries(D.sessions)) if (s.id === m.id) delete D.sessions[k];
         for (const [k, t] of Object.entries(D.tokens)) if (t.id === m.id) delete D.tokens[k];
         D.blocks = D.blocks.filter(([a, b]) => a !== m.id && b !== m.id);
-        for (const f of m.photos || []) await tx.photos.del(f);
+        // las fotos se borran después de guardar el borrado (ver dropPhoto): si algo falla antes, siguen ahí
+        for (const f of m.photos || []) dropPhoto(f);
         delete D.passes[m.id];
         // ni rastro de su id en las mesas y los "otro día" de los demás
         for (const o of Object.values(D.members)) if (o.mesa && o.mesa.ids.includes(m.id)) o.mesa.ids = o.mesa.ids.filter((x) => x !== m.id);
