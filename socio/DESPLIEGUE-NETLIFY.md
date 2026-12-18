@@ -8,7 +8,7 @@ Así funciona en Netlify:
 - **Datos**: Netlify Blobs, sin nada que configurar. Hay tres almacenes:
   - `socio`, clave `db`: miembros, sesiones, invitaciones y bloqueos.
   - `socio-fotos`: las fotos.
-  - `socio-registros`: una copia de seguridad de cada registro del test, en su propia clave.
+  - `socio-registros`: **normalmente vacío**. Solo guarda un registro del test cuando no se pudo guardar en `db` tras 10 intentos, para no perderlo. Más detalles en el apartado 8.
 - Los almacenes son del sitio, no de cada despliegue: **los datos sobreviven a todos los despliegues nuevos**.
 - No hay perfiles de ejemplo: la función tiene `demo: false` fijo.
 
@@ -69,7 +69,7 @@ Notas:
 1. Apunta cuántos registros tiene el CSV.
 2. Vuelve a desplegar con `npx netlify-cli deploy --build --prod`.
 3. Descarga otra vez `/api/leads.csv?key=...`: deben salir los mismos registros. Entra con tu email: tu tarjeta, tu foto y tu tarjetero siguen igual.
-4. También puedes verlo en Netlify → socio-kp6w → **Blobs**: el almacén `socio` con la clave `db`, `socio-fotos` con las fotos y `socio-registros` con una clave por registro.
+4. También puedes verlo en Netlify → socio-kp6w → **Blobs**: el almacén `socio` con la clave `db` y `socio-fotos` con las fotos. `socio-registros` debería estar vacío.
 
 ## 5. Créditos del plan gratuito (300 al mes)
 
@@ -111,3 +111,30 @@ Conclusión: para un lanzamiento pequeño o mediano, el plan gratuito basta. Si 
 - **enlace a las condiciones de la membresía** (en términos)
 - si vas a añadir el **píxel de Meta, el de TikTok o Google Tag Manager**, hay que completar el apartado de cookies (y necesitarás un aviso de cookies)
 - revisión con un abogado: RGPD y LOPDGDD, y transferencias a EE. UU. por Netlify y Resend
+
+## 8. Copias de seguridad de registros (`socio-registros`) y RGPD
+
+- **Cuándo se crea una copia**: solo cuando un registro del test no se puede guardar en los datos principales después de 10 intentos, por ejemplo por un fallo de Netlify o por un pico de tráfico muy fuerte. La persona ve un error y la página reintenta una vez. Con un registro normal no se crea ninguna copia.
+- **Cómo se llama**: `sha256(email)/fecha-aleatorio`. El email no aparece en el nombre, pero sí dentro de la copia (nombre, email, ciudad, tipo y sector), porque es lo que hace falta para recuperarla.
+- **Cómo se recupera**: aparece en `/api/leads.csv?key=...` al final, con la columna `verified` = `pendiente`. Puedes escribir a esa persona para que vuelva a hacer el test.
+- **Cuándo se borra sola**:
+  1. cuando esa persona vuelve a hacer el test y esta vez se guarda bien, porque la copia ya sobra;
+  2. cuando borra su cuenta desde "mi tarjeta". Se borran todas sus copias, junto con sus datos, sus fotos, sus sesiones y sus invitaciones.
+- **Si alguien con una copia pendiente pide la supresión por email** y nunca llegó a tener cuenta: calcula el prefijo y borra sus claves en Netlify → Blobs → `socio-registros`.
+  ```bash
+  node -e "console.log(require('crypto').createHash('sha256').update('su@email.com'.toLowerCase()).digest('hex'))"
+  ```
+
+## 9. Pruebas en local (sin desplegar)
+
+```bash
+npm install
+npm test
+```
+
+`npm test` compila el proyecto, empaqueta la función como lo hace Netlify y la ejecuta con el servidor local de Netlify Blobs y un Resend simulado. Prueba:
+- las copias de seguridad y que, tras borrar una cuenta, no quede nada de esa persona en ningún almacén;
+- el recorrido completo en el navegador: registro, acceso por email sin enlace en pantalla, mesa, invitación, tarjetero, bloqueo, `leads.csv` y borrado de cuenta.
+
+El recorrido en el navegador necesita Playwright: `npm i -D playwright && npx playwright install chromium`. Si no está instalado, se salta.
+

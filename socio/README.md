@@ -11,7 +11,7 @@ node server.js        # http://localhost:3000   (Node 18+, no npm install needed
 
 ## Deploy on Netlify (the launch setup)
 
-The full app runs on Netlify without a server. `netlify/functions/api.mjs` answers `/api/*` and `/foto/*`, and Netlify Blobs stores members, sessions, invitations, photos and a backup of every sign-up. Data survives every deploy. Step by step instructions, environment variables, credit estimates and the domain setup are in **[DESPLIEGUE-NETLIFY.md](DESPLIEGUE-NETLIFY.md)**:
+The full app runs on Netlify without a server. `netlify/functions/api.mjs` answers `/api/*` and `/foto/*`, and Netlify Blobs stores members, sessions, invitations and photos. A sign-up that cannot be saved is kept as a backup and listed as "pendiente" in `leads.csv`; it is deleted when the person signs up again successfully or deletes their account. Data survives every deploy. Step by step instructions, environment variables, credit estimates and the domain setup are in **[DESPLIEGUE-NETLIFY.md](DESPLIEGUE-NETLIFY.md)**:
 
 ```bash
 npm install
@@ -19,7 +19,7 @@ npx netlify-cli link --id <site id>
 npx netlify-cli deploy --build --prod
 ```
 
-The routes live in `lib/app.js`, which `server.js` (local, JSON file) and the Netlify function share, so both behave the same.
+The routes live in `lib/app.js`, which `server.js` (local, JSON file) and the Netlify function share, so both behave the same. `npm test` runs the Netlify version locally: the bundled function, Netlify's local Blobs server and a stubbed Resend. It covers sign-up, the emailed login link, la mesa, invitations, the tarjetero, blocking, `leads.csv` and account deletion, including that no trace of a deleted person is left in Blobs.
 
 ## The funnel
 

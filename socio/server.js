@@ -51,16 +51,24 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/foto/")) {
       const body = req.method === "GET" ? "" : await readBody(req, url.pathname === "/api/photo" ? 3100000 : 20000);
-      const after = []; let dirty = false;
+      const after = [], forgetLeads = []; let dirty = false;
       let out = await handle({
         method: req.method, path: url.pathname, query: url.searchParams, headers: req.headers, body,
         ip: (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim(),
         loopback: /^(::1|127\.|::ffff:127\.)/.test(req.socket.remoteAddress || "") && !req.headers["x-forwarded-for"]
       }, {
         db: store.db, dirty: () => { dirty = true; }, after: (fn, must) => after.push([fn, must]), photos,
-        lead: (row) => fs.appendFile(LEADS, JSON.stringify(row) + "\n", () => {})
+        lead: (row) => fs.appendFileSync(LEADS, JSON.stringify(row) + "\n"),
+        // al borrar la cuenta, también sus líneas del registro de leads
+        forget: (email, why) => { if (why === "borrado") forgetLeads.push(email); }
       });
       if (dirty) store.save();
+      for (const email of forgetLeads) {
+        try {
+          const keep = fs.readFileSync(LEADS, "utf8").split("\n").filter((l) => { try { return l && JSON.parse(l).email !== email; } catch (e) { return !!l; } });
+          fs.writeFileSync(LEADS, keep.length ? keep.join("\n") + "\n" : "");
+        } catch (e) { if (e.code !== "ENOENT") console.error(e); }
+      }
       out = await finish(out, after);
       res.writeHead(out.status, out.headers);
       return res.end(out.body);

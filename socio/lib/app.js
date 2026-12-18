@@ -4,7 +4,8 @@
 
    handle(req, tx) recibe:
      req = { method, path, query (URLSearchParams), headers (en minúsculas), ip, loopback (la petición viene de esta máquina), body (texto) }
-     tx  = { db, dirty(), after(fn, imprescindible), photos: { put(name, buf, type), get(name), del(name) }, lead?(obj) }
+     tx  = { db, dirty(), after(fn, imprescindible), photos: { put(name, buf, type), get(name), del(name) },
+             lead?(obj), forget?(email, "guardado" | "borrado"): borrar sus copias, pendingLeads?(): copias sin guardar }
    y devuelve { status, headers, body }.
    Nada sale fuera (emails) hasta que los datos están guardados: van en tx.after. */
 "use strict";
@@ -141,6 +142,8 @@ function createApp(opts) {
         if (L.types[b.type]) Object.assign(fields, { type: b.type, picks, deep: !!b.deep }, M.profileFromPicks(pais, picks));
         const m = upsertMember(email, fields);
         if (tx.lead) tx.lead(Object.assign({ at: new Date().toISOString(), email }, fields, { industry: M.label(pais, "industry", m.industry), revenue: M.label(pais, "revenue", m.revenue), years: M.label(pais, "years", m.years) }));
+        // ya está guardado en los datos principales: sus copias de seguridad sobran
+        if (tx.forget) tx.forget(email, "guardado");
         return json(200, { ok: true, stats: stats(pais) });
       },
 
@@ -212,8 +215,13 @@ function createApp(opts) {
         D.blocks = D.blocks.filter(([a, b]) => a !== m.id && b !== m.id);
         for (const f of m.photos || []) await tx.photos.del(f);
         delete D.passes[m.id];
+        // ni rastro de su id en las mesas y los "otro día" de los demás
+        for (const o of Object.values(D.members)) if (o.mesa && o.mesa.ids.includes(m.id)) o.mesa.ids = o.mesa.ids.filter((x) => x !== m.id);
+        for (const p of Object.values(D.passes)) delete p[m.id];
         delete D.byEmail[m.email]; delete D.members[m.id];
         save();
+        // y cualquier copia de seguridad de sus registros (Netlify: almacén socio-registros)
+        if (tx.forget) tx.forget(m.email, "borrado");
         return json(200, { ok: true }, { "set-cookie": "socio_s=; Path=/; Max-Age=0" });
       },
 
@@ -335,7 +343,7 @@ function createApp(opts) {
         return json(200, { ok: true });
       },
 
-      "GET /api/leads.csv": () => {
+      "GET /api/leads.csv": async () => {
         if (!ADMIN_KEY || !safeEqual(req.query.get("key") || "", ADMIN_KEY)) return json(403, { error: "no autorizado" });
         const cols = ["createdAt", "name", "email", "city", "pais", "type", "industry", "revenue", "years", "src", "verified", "joinedAt", "bio", "lookingFor"];
         const q = (v) => { let s = String(v == null ? "" : v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
@@ -344,6 +352,11 @@ function createApp(opts) {
           if (c === "createdAt" || c === "joinedAt") return q(m[c] ? new Date(m[c]).toISOString() : "");
           return q(Array.isArray(m[c]) ? m[c].join("|") : m[c]);
         }).join(","));
+        // registros que no se pudieron guardar en los datos principales (copias de seguridad):
+        // salen al final con verified = "pendiente", para no perder ninguno
+        for (const r of tx.pendingLeads ? await tx.pendingLeads() : []) {
+          rows.push(cols.map((c) => q(c === "createdAt" ? r.at : c === "verified" ? "pendiente" : c === "consentAt" ? "" : ["joinedAt", "bio", "lookingFor"].includes(c) ? "" : r[c])).join(","));
+        }
         return { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="socio-registros.csv"', "cache-control": "no-store" }, body: "\ufeff" + [cols.join(",")].concat(rows).join("\n") };
       }
     };

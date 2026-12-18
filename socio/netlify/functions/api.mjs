@@ -1,7 +1,12 @@
 /* socio. en Netlify: /api/* y /foto/* pasan por esta función.
    Los datos (miembros, registros, sesiones, invitaciones) viven en Netlify Blobs,
-   en el almacén "socio" (clave "db"), las fotos en "socio-fotos" y una copia de
-   cada registro del quiz en "socio-registros" (una clave por registro).
+   en el almacén "socio" (clave "db") y las fotos en "socio-fotos".
+   "socio-registros" solo guarda una copia de un registro del test cuando NO se pudo
+   guardar en "db" tras todos los reintentos (para no perderlo). La clave empieza por
+   el sha256 del email, así se borran todas las copias de esa persona cuando:
+     - borra su cuenta, o
+     - su registro se guarda bien más tarde (la copia ya sobra).
+   Las copias pendientes salen en /api/leads.csv con verified = "pendiente".
    Los almacenes de getStore() son del sitio, no de cada despliegue: sobreviven a
    todos los despliegues nuevos.
 
@@ -10,6 +15,7 @@
    se repite con los datos nuevos, así no se pierde ningún registro. Los emails
    salen solo después de guardar. */
 import { getStore } from "@netlify/blobs";
+import { createHash } from "crypto";
 import "./locales.gen.cjs";
 import appModule from "../../lib/app.js";
 
@@ -45,24 +51,50 @@ export default async (request, context) => {
   if (!headers["x-forwarded-proto"]) headers["x-forwarded-proto"] = url.protocol.replace(":", "");
   const req = { method: request.method, path: url.pathname, query: url.searchParams, headers, body, ip: context.ip || "", loopback: false };
 
-  // copia de seguridad: cada registro del quiz también se guarda en su propia clave
-  // (sin competir con nadie), por si un pico de tráfico impidiera guardar los datos principales
+  // copia de seguridad: SOLO si el registro no se pudo guardar en los datos principales
+  const prefix = (email) => createHash("sha256").update(String(email).toLowerCase()).digest("hex") + "/";
   let leadRow = null;
-  const backup = async () => { if (leadRow) await registros.setJSON(leadRow.at + "-" + Math.random().toString(36).slice(2, 10), leadRow).catch((e) => console.error(e)); };
+  const backup = async () => {
+    if (!leadRow) return;
+    await registros.setJSON(prefix(leadRow.email) + leadRow.at + "-" + Math.random().toString(36).slice(2, 10), leadRow).catch((e) => console.error(e));
+  };
+  const forgetAll = async (emails) => {
+    for (const email of emails) {
+      for (let i = 0; i < 2; i++) {
+        try {
+          const { blobs } = await registros.list({ prefix: prefix(email) });
+          await Promise.all(blobs.map((b) => registros.delete(b.key)));
+          break;
+        } catch (e) { console.error("no se pudieron borrar las copias de seguridad", e); }
+      }
+    }
+  };
+  const pendingLeads = async () => {
+    const { blobs } = await registros.list();
+    const rows = await Promise.all(blobs.map((b) => registros.get(b.key, { type: "json" })));
+    return rows.filter(Boolean);
+  };
 
   for (let attempt = 0; attempt < 10; attempt++) {
-    const got = await data.getWithMetadata("db", { type: "json" });
+    let got;
+    try { got = await data.getWithMetadata("db", { type: "json" }); }
+    catch (e) { console.error("no se pudieron leer los datos", e); await new Promise((r) => setTimeout(r, 100 * (attempt + 1))); continue; }
     const db = Object.assign(empty(), got ? got.data : {});
     let dirty = false;
-    const after = [];
-    let out = await handle(req, { db, dirty: () => { dirty = true; }, after: (fn, must) => after.push([fn, must]), photos, lead: (row) => { leadRow = row; } });
+    const after = [], forget = new Set();
+    let out = await handle(req, { db, dirty: () => { dirty = true; }, after: (fn, must) => after.push([fn, must]), photos,
+      lead: (row) => { leadRow = row; }, forget: (email) => forget.add(email), pendingLeads });
     if (dirty) {
-      const res = got && got.etag
-        ? await data.setJSON("db", db, { onlyIfMatch: got.etag })
-        : await data.setJSON("db", db, { onlyIfNew: true });
+      let res;
+      try {
+        res = got && got.etag
+          ? await data.setJSON("db", db, { onlyIfMatch: got.etag })
+          : await data.setJSON("db", db, { onlyIfNew: true });
+      } catch (e) { console.error("no se pudieron guardar los datos", e); res = { modified: false }; }
       if (!res.modified) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 80 * (attempt + 1))); continue; }
     }
-    await backup();
+    // guardado: las copias de seguridad de quien se ha borrado o ya está guardado sobran
+    await forgetAll(forget);
     // emails: después de guardar; si el enlace de acceso no sale, la página lo dice
     out = await finish(out, after);
     const h = new Headers();
