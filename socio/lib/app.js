@@ -17,7 +17,7 @@ const DAY = 86400000;
 const INTROS_PER_DAY = 5;
 const id = (n = 12) => crypto.randomBytes(n).toString("hex");
 const now = () => Date.now();
-const empty = () => ({ members: {}, byEmail: {}, tokens: {}, sessions: {}, intros: {}, blocks: [], passes: {}, started: 0 });
+const empty = () => ({ members: {}, byEmail: {}, tokens: {}, sessions: {}, intros: {}, blocks: [], passes: {}, photoTrash: [], started: 0 });
 
 // ---------- utilidades ----------
 const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
@@ -55,6 +55,7 @@ function createApp(opts) {
   return async function handle(req, tx) {
     const D = tx.db;
     const save = () => tx.dirty();
+    if (!Array.isArray(D.photoTrash)) D.photoTrash = [];
 
     function stats(pais) {
       const s = { started: D.started || 0, completed: 0, members: 0, cityCount: 0, cities: {}, types: {} };
@@ -83,15 +84,29 @@ function createApp(opts) {
       if (!s || s.exp < now()) return null;
       return D.members[s.id] || null;
     }
-    // borrar una foto solo cuando el cambio ya está guardado: se ejecuta con lo pendiente (finish),
-    // que solo corre tras guardar bien. Si el guardado o el borrado de las copias falla, la foto sigue ahí.
+    // Borrar una foto. Se apunta en D.photoTrash dentro del mismo cambio (se guarda junto con el borrado
+    // de la cuenta o la edición del perfil) y se borra del almacén solo después de guardar (con lo pendiente,
+    // en finish). Si el cambio no se guarda, la foto sigue ahí. Si el borrado falla, queda apuntada: /foto/
+    // ya no la sirve y cleanPhotos() lo reintenta en las peticiones siguientes hasta que lo consigue.
     function dropPhoto(f) {
+      if (!D.photoTrash.includes(f)) D.photoTrash.push(f);
+      save();
       tx.after(async () => {
-        for (let i = 0; ; i++) {
-          try { return await tx.photos.del(f); }
-          catch (e) { if (i) { console.error("no se pudo borrar la foto " + f, e); return; } }
-        }
+        try { await tx.photos.del(f); }
+        catch (e) { console.error("no se pudo borrar la foto " + f + "; se reintentará", e); }
       });
+    }
+    async function cleanPhotos() {
+      for (const f of D.photoTrash.slice(0, 10)) {
+        try { await tx.photos.del(f); D.photoTrash = D.photoTrash.filter((x) => x !== f); save(); }
+        catch (e) { console.error("sigue sin poder borrarse la foto " + f, e); }
+      }
+    }
+    // una foto se sirve solo si es de una cuenta que existe y no está pendiente de borrar
+    function photoLive(f) {
+      if (D.photoTrash.includes(f)) return false;
+      const o = D.members[f.split("-")[0]];
+      return !!(o && (o.photos || []).includes(f));
     }
     function need() { const m = me(); if (!m) throw new HttpError(401, "sin sesión"); return m; }
     const connectionsOf = (mid) => Object.values(D.intros).filter((i) => i.from === mid || i.to === mid);
@@ -375,11 +390,13 @@ function createApp(opts) {
     try {
       if (req.path.startsWith("/foto/")) {
         const f = req.path.slice(6);
-        if (!/^[a-f0-9]+-[a-f0-9]+\.(jpg|png|webp)$/.test(f)) return { status: 404, headers: {}, body: "" };
+        if (!/^[a-f0-9]+-[a-f0-9]+\.(jpg|png|webp)$/.test(f) || !photoLive(f)) return { status: 404, headers: { "cache-control": "no-store" }, body: "" };
         const data = await tx.photos.get(f);
         if (!data) return { status: 404, headers: {}, body: "" };
-        return { status: 200, headers: { "content-type": f.endsWith(".png") ? "image/png" : f.endsWith(".webp") ? "image/webp" : "image/jpeg", "cache-control": "public, max-age=31536000, immutable" }, body: data };
+        return { status: 200, headers: { "content-type": f.endsWith(".png") ? "image/png" : f.endsWith(".webp") ? "image/webp" : "image/jpeg", "cache-control": "private, max-age=3600" }, body: data };
       }
+      // fotos pendientes de borrar: se reintenta en cualquier petición a la API
+      if (D.photoTrash.length) await cleanPhotos();
       const route = routes[req.method + " " + req.path];
       if (!route) return json(404, { error: "no existe" });
       // escrituras solo desde nuestra propia página (protección CSRF básica)

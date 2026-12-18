@@ -21,6 +21,10 @@ globalThis.fetch = async (u, o) => {
   if (process.env.FAILDELFLAG && fs.existsSync(process.env.FAILDELFLAG) && method === "DELETE" && /socio-registros/.test(decodeURIComponent(String(u.url || u)))) {
     return new Response("fallo simulado", { status: 500 });
   }
+  // FAILFOTOFLAG: mientras exista ese archivo, borrar en "socio-fotos" falla
+  if (process.env.FAILFOTOFLAG && fs.existsSync(process.env.FAILFOTOFLAG) && method === "DELETE" && /socio-fotos/.test(decodeURIComponent(String(u.url || u)))) {
+    return new Response("fallo simulado", { status: 500 });
+  }
   if (process.env.ATOMIC && String(u.url || u).startsWith("http://localhost:" + (process.env.BLOBS_PORT || 3399)) && method === "PUT") {
     const run = chain.then(() => realFetch(u, o)); chain = run.catch(() => {}); return run;
   }

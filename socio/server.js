@@ -34,7 +34,7 @@ const handle = createApp({ demo: DEMO, baseUrl: process.env.BASE_URL, adminKey: 
 const photos = {
   put: async (name, buf) => { fs.mkdirSync(PHOTOS, { recursive: true }); fs.writeFileSync(path.join(PHOTOS, name), buf); },
   get: async (name) => { try { return fs.readFileSync(path.join(PHOTOS, name)); } catch (e) { return null; } },
-  del: async (name) => { fs.unlink(path.join(PHOTOS, name), () => {}); }
+  del: async (name) => { try { await fs.promises.unlink(path.join(PHOTOS, name)); } catch (e) { if (e.code !== "ENOENT") throw e; } }
 };
 
 function readBody(req, max) {
