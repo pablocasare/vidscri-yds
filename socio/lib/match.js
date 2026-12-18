@@ -101,6 +101,8 @@ function publicView(m) {
     typeName: L.types[m.type] ? L.types[m.type].name : "",
     industry: label(m.pais, "industry", m.industry), years: label(m.pais, "years", m.years),
     bio: m.bio || "", lookingFor: (m.lookingFor || []).map((k) => (L.goals.find((g) => g.key === k) || {}).label).filter(Boolean),
+    photos: (m.photos || []).map((f) => "/foto/" + f),
+    prompts: (m.prompts || []).filter((p) => L.prompts[p.q] && p.a).map((p) => ({ q: L.prompts[p.q], a: p.a })),
     demo: !!m.demo
   };
 }

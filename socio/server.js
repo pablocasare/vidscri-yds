@@ -23,12 +23,13 @@ const DEMO = process.env.DEMO === "1";
 const ROOT = __dirname;
 const DATA = store.DATA;
 const LEADS = path.join(DATA, "leads.jsonl");
+const PHOTOS = path.join(DATA, "photos");
 const EVENTS = path.join(DATA, "events.jsonl");
 const DAY = 86400000;
 const INTROS_PER_DAY = 5;
-fs.mkdirSync(DATA, { recursive: true });
+fs.mkdirSync(PHOTOS, { recursive: true });
 
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json" };
+const MIME = { ".jpg": "image/jpeg", ".webp": "image/webp", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".json": "application/json", ".webmanifest": "application/manifest+json" };
 const db = () => store.db;
 
 // ---------- utilidades ----------
@@ -39,10 +40,10 @@ function send(res, code, body, type = "application/json", headers = {}) {
   res.writeHead(code, Object.assign({ "content-type": type, "cache-control": "no-store" }, headers));
   res.end(typeof body === "string" ? body : JSON.stringify(body));
 }
-function body(req) {
+function body(req, max = 20000) {
   return new Promise((ok, fail) => {
     let b = "";
-    req.on("data", (c) => { b += c; if (b.length > 20000) { fail(new Error("grande")); req.destroy(); } });
+    req.on("data", (c) => { b += c; if (b.length > max) { fail(new Error("grande")); req.destroy(); } });
     req.on("end", () => { try { ok(JSON.parse(b || "{}")); } catch (e) { fail(e); } });
   });
 }
@@ -106,6 +107,14 @@ async function sendLoginLink(req, m) {
 }
 function connectionsOf(id) {
   return Object.values(db().intros).filter((i) => i.from === id || i.to === id);
+}
+// qué le gustó: una foto, una respuesta, lo que está construyendo o el perfil en general
+function aboutOf(i, target) {
+  const a = i.about || { kind: "profile" }, L = M.loc(target.pais);
+  if (a.kind === "photo") return { kind: "photo", photo: (target.photos || [])[a.i] ? "/foto/" + target.photos[a.i] : null };
+  if (a.kind === "prompt") { const p = (target.prompts || []).filter((x) => L.prompts[x.q] && x.a)[a.i]; return p ? { kind: "prompt", q: L.prompts[p.q], a: p.a } : { kind: "profile" }; }
+  if (a.kind === "bio") return { kind: "prompt", q: L.red.building, a: target.bio };
+  return { kind: "profile" };
 }
 function blocked(a, b) { return db().blocks.some(([x, y]) => (x === a && y === b) || (x === b && y === a)); }
 
@@ -175,7 +184,9 @@ const routes = {
     send(res, 200, {
       id: m.id, name: m.name || "", email: m.email, city: m.city || "", pais: m.pais, type: m.type || null,
       bio: m.bio, lookingFor: m.lookingFor, whatsapp: m.whatsapp, instagram: m.instagram, linkedin: m.linkedin, visible: m.visible !== false,
-      pendingIn: mine.filter((i) => i.to === m.id && i.status === "pending").length
+      photos: m.photos || [], prompts: m.prompts || [], public: M.publicView(m),
+      pendingIn: mine.filter((i) => i.to === m.id && i.status === "pending").length,
+      newConns: mine.filter((i) => i.status === "accepted" && (i.from === m.id ? !i.seenByFrom : !i.seenByTo)).length
     });
   },
 
@@ -188,6 +199,12 @@ const routes = {
       whatsapp: str(b.whatsapp, 30).replace(/[^\d+ ]/g, ""), instagram: str(b.instagram, 40).replace(/^@/, "").replace(/[^\w.]/g, ""),
       linkedin: str(b.linkedin, 120), visible: b.visible !== false
     });
+    if (Array.isArray(b.prompts)) m.prompts = b.prompts.slice(0, 3).map((p) => ({ q: Number.isInteger(p && p.q) && L.prompts[p.q] ? p.q : -1, a: str(p && p.a, 200) })).filter((p) => p.q >= 0 && p.a);
+    if (Array.isArray(b.photos)) {
+      const keep = b.photos.filter((f) => (m.photos || []).includes(f)).slice(0, 3);
+      for (const f of m.photos || []) if (!keep.includes(f)) fs.unlink(path.join(PHOTOS, f), () => {});
+      m.photos = keep;
+    }
     if (L.cities[b.city]) m.city = b.city;
     store.save();
     send(res, 200, { ok: true });
@@ -200,6 +217,8 @@ const routes = {
     for (const [k, s] of Object.entries(D.sessions)) if (s.id === m.id) delete D.sessions[k];
     for (const [k, t] of Object.entries(D.tokens)) if (t.id === m.id) delete D.tokens[k];
     D.blocks = D.blocks.filter(([a, b]) => a !== m.id && b !== m.id);
+    for (const f of m.photos || []) fs.unlink(path.join(PHOTOS, f), () => {});
+    delete D.passes[m.id];
     delete D.byEmail[m.email]; delete D.members[m.id];
     store.save();
     send(res, 200, { ok: true }, "application/json", { "set-cookie": "socio_s=; Path=/; Max-Age=0" });
@@ -209,6 +228,8 @@ const routes = {
     const m = me(req); if (!m) return send(res, 401, { error: "sin sesión" });
     if (!m.type) return send(res, 200, { needQuiz: true, matches: [] });
     const seen = new Set(connectionsOf(m.id).map((i) => (i.from === m.id ? i.to : i.from)));
+    const passed = db().passes[m.id] || {};
+    for (const [k, t] of Object.entries(passed)) if (store.now() - t < 30 * DAY) seen.add(k);
     const list = Object.values(db().members)
       .filter((o) => o.id !== m.id && visible(o) && o.pais === m.pais && !seen.has(o.id) && !blocked(m.id, o.id))
       .map((o) => Object.assign(M.publicView(o), M.score(m, o)))
@@ -223,15 +244,21 @@ const routes = {
     if (!m.bio) return send(res, 400, { error: "completa tu perfil antes de pedir presentaciones." });
     const b = await body(req), to = db().members[str(b.to, 40)], msg = str(b.message, 400);
     if (!visible(to) || to.id === m.id || blocked(m.id, to.id)) return send(res, 404, { error: "no disponible" });
-    if (msg.length < 20) return send(res, 400, { error: "mensaje demasiado corto" });
-    if (connectionsOf(m.id).some((i) => i.from === to.id || i.to === to.id)) return send(res, 409, { error: "ya existe" });
+    const a = b.about || {}, about = { kind: ["photo", "prompt", "bio", "profile"].includes(a.kind) ? a.kind : "profile", i: Number.isInteger(a.i) ? a.i : 0 };
+    const existing = connectionsOf(m.id).find((i) => i.from === to.id || i.to === to.id);
+    if (existing && existing.from === to.id && existing.status === "pending") {
+      // los dos se han dado "me gusta": conexión directa
+      existing.status = "accepted"; existing.respondedAt = store.now(); existing.reply = msg; store.save();
+      return send(res, 200, { ok: true, matched: true });
+    }
+    if (existing) return send(res, 409, { error: "ya existe" });
     const today = Object.values(db().intros).filter((i) => i.from === m.id && store.now() - i.at < DAY).length;
     if (today >= INTROS_PER_DAY) return send(res, 429, { error: "limit" });
     const id = store.id(8);
-    db().intros[id] = { id, from: m.id, to: to.id, message: msg, status: "pending", at: store.now() };
+    db().intros[id] = { id, from: m.id, to: to.id, message: msg, about, status: "pending", at: store.now() };
     store.save();
     if (!to.demo) mail.send(to.email, `${(m.name || "alguien").split(" ")[0]} quiere conocerte en socio.`,
-      mail.layout(`${esc((m.name || "alguien").split(" ")[0])} quiere conocerte`, `"${esc(msg)}"<br><br>entra para ver su perfil y decidir si aceptas.`, baseUrl(req) + "/red.html#presentaciones", "ver solicitud"));
+      mail.layout(`${esc((m.name || "alguien").split(" ")[0])} quiere conocerte`, (msg ? `"${esc(msg)}"<br><br>` : "") + "entra para ver su perfil y decidir si conectáis.", baseUrl(req) + "/red.html#gustas", "ver solicitud"));
     send(res, 200, { ok: true });
   },
 
@@ -243,7 +270,7 @@ const routes = {
     store.save();
     const from = db().members[i.from];
     if (b.accept && from && !from.demo) mail.send(from.email, `${(m.name || "").split(" ")[0]} ha aceptado tu presentación`,
-      mail.layout("presentación aceptada", `${esc((m.name || "").split(" ")[0])} ha aceptado. ya podéis ver vuestros datos de contacto.`, baseUrl(req) + "/red.html#presentaciones", "ver contacto"));
+      mail.layout("presentación aceptada", `${esc((m.name || "").split(" ")[0])} ha aceptado. ya podéis ver vuestros datos de contacto.`, baseUrl(req) + "/red.html#conexiones", "ver contacto"));
     send(res, 200, { ok: true });
   },
 
@@ -253,8 +280,8 @@ const routes = {
     for (const i of connectionsOf(m.id).sort((a, b) => b.at - a.at)) {
       const otherId = i.from === m.id ? i.to : i.from, o = D.members[otherId];
       if (!o || blocked(m.id, o.id)) continue;
-      const row = { id: i.id, message: i.message, status: i.status, at: i.at, person: Object.assign(M.publicView(o), M.score(m, o)) };
-      if (i.status === "accepted") out.connections.push(Object.assign(row, { contact: M.contactView(o) }));
+      const row = { id: i.id, message: i.message, about: aboutOf(i, i.from === m.id ? o : m), status: i.status, at: i.at, seen: i.to === m.id ? true : !!i.seenByFrom, person: Object.assign(M.publicView(o), M.score(m, o)) };
+      if (i.status === "accepted") out.connections.push(Object.assign(row, { contact: M.contactView(o), isNew: i.from === m.id ? !i.seenByFrom : !i.seenByTo }));
       else if (i.to === m.id && i.status === "pending") out.incoming.push(row);
       else if (i.from === m.id) out.outgoing.push(row);
     }
@@ -265,6 +292,45 @@ const routes = {
     const m = me(req); if (!m) return send(res, 401, { error: "sin sesión" });
     const b = await body(req), o = db().members[str(b.id, 40)];
     if (o && o.id !== m.id && !blocked(m.id, o.id)) { db().blocks.push([m.id, o.id]); store.save(); }
+    send(res, 200, { ok: true });
+  },
+
+  // subir una foto (data URL jpeg/png ya redimensionada en el navegador)
+  "POST /api/photo": async (req, res, url, ip) => {
+    const m = me(req); if (!m) return send(res, 401, { error: "sin sesión" });
+    if (limited("photo:" + m.id, 20)) return send(res, 429, { error: "demasiadas fotos" });
+    if ((m.photos || []).length >= 3) return send(res, 400, { error: "máximo 3 fotos" });
+    const b = await body(req, 3000000);
+    const mt = /^data:image\/(jpeg|png|webp);base64,(.+)$/.exec(str(b.data, 3000000));
+    if (!mt) return send(res, 400, { error: "formato no válido" });
+    const buf = Buffer.from(mt[2], "base64");
+    const ok = (buf[0] === 0xff && buf[1] === 0xd8) || (buf[0] === 0x89 && buf[1] === 0x50) || buf.slice(8, 12).toString() === "WEBP";
+    if (!ok || buf.length > 2000000) return send(res, 400, { error: "imagen no válida" });
+    const name = m.id + "-" + store.id(6) + "." + (mt[1] === "jpeg" ? "jpg" : mt[1]);
+    fs.writeFileSync(path.join(PHOTOS, name), buf);
+    m.photos = (m.photos || []).concat(name);
+    store.save();
+    send(res, 200, { ok: true, photos: m.photos });
+  },
+
+  "POST /api/pass": async (req, res) => {
+    const m = me(req); if (!m) return send(res, 401, { error: "sin sesión" });
+    const b = await body(req), o = str(b.to, 40);
+    if (db().members[o]) { (db().passes[m.id] = db().passes[m.id] || {})[o] = store.now(); store.save(); }
+    send(res, 200, { ok: true });
+  },
+
+  "POST /api/pass/reset": (req, res) => {
+    const m = me(req); if (!m) return send(res, 401, { error: "sin sesión" });
+    delete db().passes[m.id]; store.save();
+    send(res, 200, { ok: true });
+  },
+
+  "POST /api/seen": async (req, res) => {
+    const m = me(req); if (!m) return send(res, 401, { error: "sin sesión" });
+    const b = await body(req), i = db().intros[str(b.id, 40)];
+    if (i && i.from === m.id) { i.seenByFrom = true; store.save(); }
+    if (i && i.to === m.id) { i.seenByTo = true; store.save(); }
     send(res, 200, { ok: true });
   },
 
@@ -294,6 +360,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith("/api/")) return send(res, 404, { error: "no existe" });
 
+    if (url.pathname.startsWith("/foto/")) {
+      const f = path.basename(url.pathname);
+      if (!/^[a-f0-9]+-[a-f0-9]+\.(jpg|png|webp)$/.test(f)) return send(res, 404, "", "text/plain");
+      return fs.readFile(path.join(PHOTOS, f), (err, data) => {
+        if (err) return send(res, 404, "", "text/plain");
+        res.writeHead(200, { "content-type": MIME["." + f.split(".").pop()] || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" });
+        res.end(data);
+      });
+    }
     let p = decodeURIComponent(url.pathname);
     if (p === "/" || p === "/tipo") p = "/index.html";
     if (p === "/red") p = "/red.html";

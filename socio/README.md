@@ -23,21 +23,20 @@ node server.js        # http://localhost:3000   (Node 18+, no npm install needed
 
 There's also a "saltar el test" path that skips straight to signup, and a banner that tells Instagram/TikTok in-app browser users to open the page in Safari/Chrome.
 
-## The network: matches and intros
+## The network: matches and intros (Hinge-style)
 
 1. "crear mi perfil gratis" emails a **login link** (no passwords). Opening it verifies the email and signs the person in for 60 days.
-2. **Profile**: name, city, "¿en qué estás trabajando?", what they're looking for (up to 3: a co-founder, clients, offering services, investment, investing, a mentor, mentoring others, entrepreneur friends), and private contact details (WhatsApp, Instagram, LinkedIn).
-3. **Matches**: every other verified member gets a fit score with the reasons spelled out:
+2. **Profile**: up to 3 photos, "lo que estoy construyendo", up to 3 prompts ("mi mayor fracaso me enseñó…", "un café conmigo merece la pena si…"), what they're looking for (co-founder, clients, investment, a mentor…), and private contact details (WhatsApp, Instagram, LinkedIn). There's an edit/preview toggle like Hinge.
+3. **Descubrir**: one profile at a time, with photos and prompt cards interleaved, a row of basics (type, city, industry, years), and a "por qué os encaja" card. Tap ♥ on a specific photo or answer to send a request with an optional comment, or ✕ to skip (skipped people come back after 30 days). The order is by fit score:
    - compatible type (e.g. pionero + arquitecto) or same type
    - same city, or within 80 km
    - same industry
    - similar stage (revenue band and years building)
    - goals that fit together (investment ↔ investing, mentor ↔ mentoring, co-founder ↔ co-founder…)
-   - visionary + systems person
-4. **Intro request** with a short note. The other person gets an email and can accept or decline. Max 5 requests per day per member.
-5. **Only after both accept** do they see each other's email, WhatsApp, Instagram and LinkedIn. Members can block people, hide their profile or delete their account.
+4. **Te quieren conocer**: a grid of people who sent you a request, showing what they liked and their comment. Open one to see their full profile, then ✕ or "conectar". If two people both send a request, they connect automatically. Max 5 requests per day.
+5. **Conexiones**: once connected, both see each other's email, WhatsApp, Instagram and LinkedIn. New connections get a dot. Members can block people, hide their profile or delete their account (photos are deleted too).
 
-Matching rules live in `lib/match.js`, data in `data/db.json` (a JSON file; move to Postgres/Supabase once you're past a few thousand members).
+Matching rules live in `lib/match.js`, data in `data/db.json` and photos in `data/photos/` (a JSON file; move to Postgres/Supabase once you're past a few thousand members).
 
 ### Email
 Set `RESEND_API_KEY` (resend.com, free tier is fine) and `MAIL_FROM`, plus `BASE_URL=https://yourdomain`. Without a key the server runs in dev mode: nothing is emailed and the login link appears on screen instead, which is fine for testing but not for launch.

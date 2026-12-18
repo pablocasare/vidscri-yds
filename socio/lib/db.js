@@ -8,7 +8,7 @@ const crypto = require("crypto");
 const DATA = path.join(__dirname, "..", "data");
 const FILE = path.join(DATA, "db.json");
 
-const empty = () => ({ members: {}, byEmail: {}, tokens: {}, sessions: {}, intros: {}, blocks: [] });
+const empty = () => ({ members: {}, byEmail: {}, tokens: {}, sessions: {}, intros: {}, blocks: [], passes: {} });
 let db = empty();
 try { db = Object.assign(empty(), JSON.parse(fs.readFileSync(FILE, "utf8"))); } catch (e) {}
 
