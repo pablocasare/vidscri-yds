@@ -447,7 +447,7 @@
         api("/lead", lead).catch(function () {}).then(function () {
           track("lead", { skipped: true });
           if (CFG.joinUrl) return void (location.href = joinLink());
-          app.querySelector("main").innerHTML = "<h2>" + U.skipTitle + '</h2><p class="sub">' + U.ctaSent + "</p>";
+          joinNetwork(email, app.querySelector("main"));
         });
       });
     },
@@ -522,13 +522,23 @@
       on("#again", "click", function () { S = { step: "intro", i: 0, picks: [], deep: false, city: S.city, name: S.name, email: S.email, type: null, joined: false }; go("intro", 0); });
       on("#join", "click", function () {
         track("join", { type: S.type });
-        api("/join", { email: S.email, type: S.type, pais: L.country }).catch(function () {});
-        if (CFG.joinUrl) { location.href = joinLink(); return; }
-        S.joined = true; save();
-        $("#ctaWrap").innerHTML = '<p class="note" style="text-align:center">' + U.ctaSent + "</p>";
+        if (CFG.joinUrl) { api("/join", { email: S.email, pais: L.country, joined: true }).catch(function () {}); location.href = joinLink(); return; }
+        $("#join").disabled = true; $("#join").textContent = U.wait;
+        joinNetwork(S.email, $("#ctaWrap"));
       });
     }
   };
+
+  // manda el enlace para entrar en la red (/red.html)
+  function joinNetwork(email, box) {
+    api("/join", { email: email, pais: L.country, joined: true }).then(function (j) {
+      S.joined = true; save();
+      box.innerHTML = '<p class="note" style="text-align:center">' + U.ctaSent + "</p>" +
+        (j.devLink ? '<p class="note" style="text-align:center"><a href="' + esc(j.devLink) + '">' + U.ctaDev + "</a></p>" : "");
+    }).catch(function (e) {
+      box.innerHTML = '<p class="err" style="text-align:center">' + esc(e.message === "sin servidor" ? U.errServer : e.message) + "</p>";
+    });
+  }
 
   function joinLink() {
     var u = new URL(CFG.joinUrl, location.href);

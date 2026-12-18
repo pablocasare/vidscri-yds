@@ -19,7 +19,36 @@ node server.js        # http://localhost:3000   (Node 18+, no npm install needed
 6. **Story**: Instagram-style slides that auto-advance (your type, your city, people like you, then the CTA).
 7. **Result page**: your type, your story, what you need, your blind spot, trait meters, your ideal partner type, "crear mi perfil gratis", and a share button that makes a 1080×1920 story PNG.
 
+8. **The network (`/red.html`)**: this is the point of the whole thing. See below.
+
 There's also a "saltar el test" path that skips straight to signup, and a banner that tells Instagram/TikTok in-app browser users to open the page in Safari/Chrome.
+
+## The network: matches and intros
+
+1. "crear mi perfil gratis" emails a **login link** (no passwords). Opening it verifies the email and signs the person in for 60 days.
+2. **Profile**: name, city, "¿en qué estás trabajando?", what they're looking for (up to 3: a co-founder, clients, offering services, investment, investing, a mentor, mentoring others, entrepreneur friends), and private contact details (WhatsApp, Instagram, LinkedIn).
+3. **Matches**: every other verified member gets a fit score with the reasons spelled out:
+   - compatible type (e.g. pionero + arquitecto) or same type
+   - same city, or within 80 km
+   - same industry
+   - similar stage (revenue band and years building)
+   - goals that fit together (investment ↔ investing, mentor ↔ mentoring, co-founder ↔ co-founder…)
+   - visionary + systems person
+4. **Intro request** with a short note. The other person gets an email and can accept or decline. Max 5 requests per day per member.
+5. **Only after both accept** do they see each other's email, WhatsApp, Instagram and LinkedIn. Members can block people, hide their profile or delete their account.
+
+Matching rules live in `lib/match.js`, data in `data/db.json` (a JSON file; move to Postgres/Supabase once you're past a few thousand members).
+
+### Email
+Set `RESEND_API_KEY` (resend.com, free tier is fine) and `MAIL_FROM`, plus `BASE_URL=https://yourdomain`. Without a key the server runs in dev mode: nothing is emailed and the login link appears on screen instead, which is fine for testing but not for launch.
+
+### Testing with example members
+```bash
+node seed.js              # adds 40 example members (labelled "ejemplo")
+DEMO=1 node server.js     # example members only show up with DEMO=1
+node seed.js --borrar     # removes them
+```
+Don't launch with example members visible: people would be requesting intros to profiles that don't exist.
 
 ## The 6 types
 
@@ -38,13 +67,13 @@ The type with the most votes across the 8 personality questions wins. You get **
 
 - `siteUrl`: your domain (it's printed on the share card)
 - `handle`: your Instagram @
-- `joinUrl`: where "crear mi perfil gratis" sends people (Stripe link, Typeform, Calendly, app signup…). Email, name, type and city are passed along as query params.
+- `joinUrl`: leave empty to use the built-in network. Set it only if you'd rather send people somewhere else (Stripe link, Typeform…).
 - Add your Meta Pixel / TikTok pixel / GTM snippet to `<head>`. The app already fires `Lead`, `CompleteRegistration` and custom `socio_*` events (start, q1…q15, city, share).
 - Fill in `privacidad.html` / `terminos.html`. They're templates and need your company details and a legal check (RGPD/LOPDGDD).
 
 ## Data
 
-- Leads are saved to `data/leads.jsonl`. Export them as CSV with `ADMIN_KEY=secret node server.js`, then open `/api/leads.csv?key=secret`.
+- Every quiz result is appended to `data/leads.jsonl` and creates a member in `data/db.json`. Export members as CSV with `ADMIN_KEY=secret node server.js`, then open `/api/leads.csv?key=secret`.
 - Every counter in the app ("X personas ya lo han hecho", "% of founders are…", city counts) comes **only** from real data and stays hidden until there's enough of it (20 starts, 25 members, 50 completed quizzes). Nothing is faked.
 - With `api: ""` the app runs as static files (Netlify/Vercel/GitHub Pages) and keeps leads only in the visitor's browser. Use the server, or swap in your own endpoint, for real use.
 
