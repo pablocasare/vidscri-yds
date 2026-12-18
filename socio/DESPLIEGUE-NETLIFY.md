@@ -52,7 +52,11 @@ npx netlify-cli deploy --build --prod
 ```
 
 Notas:
-- Las variables secretas (`--secret`) no pueden tener valor para el desarrollo local (`dev`), y `env:set` sin `--context` se lo da: esa es la causa más probable del error 422. Con `--context production deploy-preview branch-deploy` se evita. Si aun así da 422, guárdala sin `--secret`: solo la lee la función, pero los miembros de tu equipo de Netlify podrán ver el valor en el panel.
+- Las variables secretas (`--secret`) no pueden tener valor para el desarrollo local (`dev`), y `env:set` sin `--context` se lo da: esa es la causa más probable del error 422. Con `--context production deploy-preview branch-deploy` se evita. Si aun así da 422, o da 403, guárdala sin `--secret`. Marcar variables como secretas (Secrets Controller) puede depender del plan de Netlify o del rol de tu cuenta en el equipo. Sin la marca de secreta, solo la lee la función, pero los miembros de tu equipo de Netlify pueden ver el valor en el panel:
+  ```bash
+  npx netlify-cli env:set ADMIN_KEY tu-clave-larga --scope functions --context production deploy-preview
+  ```
+  Mientras `ADMIN_KEY` no esté guardada, `/api/leads.csv` responde siempre 403: no queda nada abierto.
 - `deploy --build` ejecuta `node netlify/build.js` en tu ordenador, empaqueta la función con sus dependencias (`@netlify/blobs`) y lo sube todo.
 - Cada despliegue en producción gasta 15 créditos. Para probar sin gastarlos, quita `--prod`: obtienes una URL de borrador gratis. Los borradores usan los mismos almacenes de Blobs que producción.
 - **Subir el ZIP arrastrándolo a la web de Netlify no sirve**: así no se ejecutan las funciones y la web volvería a ser solo páginas.
