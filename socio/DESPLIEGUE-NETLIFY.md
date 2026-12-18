@@ -44,14 +44,15 @@ Necesitas Node 20 o superior. Descomprime el ZIP y, dentro de la carpeta:
 npm install
 npx netlify-cli login
 npx netlify-cli link --id 83bc754f-f220-4ab3-94d8-f68a34a53dd8
-npx netlify-cli env:set RESEND_API_KEY re_xxxxxxxx --secret
+npx netlify-cli env:set RESEND_API_KEY re_xxxxxxxx --secret --context production deploy-preview branch-deploy
 npx netlify-cli env:set MAIL_FROM "socio. <hola@tudominio.es>"
-npx netlify-cli env:set ADMIN_KEY tu-clave-larga --secret
+npx netlify-cli env:set ADMIN_KEY tu-clave-larga --secret --context production deploy-preview branch-deploy
 npx netlify-cli env:set BASE_URL https://socio-kp6w.netlify.app
 npx netlify-cli deploy --build --prod
 ```
 
 Notas:
+- Las variables secretas (`--secret`) no pueden tener valor para el desarrollo local (`dev`), y `env:set` sin `--context` se lo da: esa es la causa más probable del error 422. Con `--context production deploy-preview branch-deploy` se evita. Si aun así da 422, guárdala sin `--secret`: solo la lee la función, pero los miembros de tu equipo de Netlify podrán ver el valor en el panel.
 - `deploy --build` ejecuta `node netlify/build.js` en tu ordenador, empaqueta la función con sus dependencias (`@netlify/blobs`) y lo sube todo.
 - Cada despliegue en producción gasta 15 créditos. Para probar sin gastarlos, quita `--prod`: obtienes una URL de borrador gratis. Los borradores usan los mismos almacenes de Blobs que producción.
 - **Subir el ZIP arrastrándolo a la web de Netlify no sirve**: así no se ejecutan las funciones y la web volvería a ser solo páginas.

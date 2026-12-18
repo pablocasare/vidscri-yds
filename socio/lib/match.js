@@ -3,7 +3,7 @@
 (function (root) {
 "use strict";
 // en Node lee locales/*.js; en el navegador (la demo) usa el locale ya cargado;
-// en la función de Netlify, los que deja en globalThis netlify/functions/locales.gen.cjs
+// en la función de Netlify, los que deja en globalThis netlify/locales-gen.cjs
 const LOCALES = {};
 if (root.SOCIO_LOCALES) Object.assign(LOCALES, root.SOCIO_LOCALES); // función de Netlify: netlify/build.js los genera
 else if (typeof module !== "undefined" && module.exports) {

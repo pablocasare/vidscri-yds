@@ -17,7 +17,7 @@
    salen solo después de guardar. */
 import { getStore } from "@netlify/blobs";
 import { createHash } from "crypto";
-import "./locales.gen.cjs";
+import "../locales-gen.cjs";
 import appModule from "../../lib/app.js";
 
 const { createApp, finish, empty } = appModule;
