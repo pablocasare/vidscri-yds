@@ -23,20 +23,23 @@ node server.js        # http://localhost:3000   (Node 18+, no npm install needed
 
 There's also a "saltar el test" path that skips straight to signup, and a banner that tells Instagram/TikTok in-app browser users to open the page in Safari/Chrome.
 
-## The network: matches and intros (Hinge-style)
+## The network: la mesa, invitaciones, tarjetero
+
+The idea: every morning you get a seat at a table with a few entrepreneurs picked for you. People are business cards, not swipes. You don't "like" anyone; you invite them to a coffee, a 20-minute call or lunch. Their contact details are printed on the back of their card, and you only see the back once they say yes.
 
 1. "crear mi perfil gratis" emails a **login link** (no passwords). Opening it verifies the email and signs the person in for 60 days.
-2. **Profile**: up to 3 photos, "lo que estoy construyendo", up to 3 prompts ("mi mayor fracaso me enseñó…", "un café conmigo merece la pena si…"), what they're looking for (co-founder, clients, investment, a mentor…), and private contact details (WhatsApp, Instagram, LinkedIn). There's an edit/preview toggle like Hinge.
-3. **Descubrir**: one profile at a time, with photos and prompt cards interleaved, a row of basics (type, city, industry, years), and a "por qué os encaja" card. Tap ♥ on a specific photo or answer to send a request with an optional comment, or ✕ to skip (skipped people come back after 30 days). The order is by fit score:
+2. **Mi tarjeta**: you design your own card, with a live preview on top. It has a photo (or your type's dot emblem), "lo que estoy construyendo", up to 3 answers ("un café conmigo merece la pena si…"), what you're looking for (co-founder, clients, investment, a mentor…) and *el dorso*: the private contacts (WhatsApp, Instagram, LinkedIn).
+3. **La mesa**: a round table drawn with the day's date and up to 6 seats, refreshed every morning (Madrid time). Tap a seat to open that person's card, plus a place card, *por qué os sentamos juntos*. Then choose "invitar" or "otro día" (skipped people come back after 30 days). Seats are picked by fit score, and real members are always seated before example profiles:
    - compatible type (e.g. pionero + arquitecto) or same type
    - same city, or within 80 km
    - same industry
    - similar stage (revenue band and years building)
    - goals that fit together (investment ↔ investing, mentor ↔ mentoring, co-founder ↔ co-founder…)
-4. **Te quieren conocer**: a grid of people who sent you a request, showing what they liked and their comment. Open one to see their full profile, then ✕ or "conectar". If two people both send a request, they connect automatically. Max 5 requests per day.
-5. **Conexiones**: once connected, both see each other's email, WhatsApp, Instagram and LinkedIn. New connections get a dot. Members can block people, hide their profile or delete their account (photos are deleted too).
+4. **Invitar**: choose a format (un café, una llamada de 20 min, comer juntos) and add an optional note. Max 5 invitations per day.
+5. **Invitaciones**: received invitations show up as tickets, with a stub in the sender's colour that shows the format. Ticket options are "ver tarjeta", "ahora no" and "aceptar". If two people invite each other, they connect automatically.
+6. **Tarjetero**: the card holder. It stacks the cards of everyone you've connected with. Open one and it flips over to show the back: email, WhatsApp, Instagram, LinkedIn. Members can block people, hide their card or delete their account (photos are deleted too).
 
-Matching rules live in `lib/match.js`, data in `data/db.json` and photos in `data/photos/` (a JSON file; move to Postgres/Supabase once you're past a few thousand members).
+Matching rules live in `lib/match.js`, data in `data/db.json` and photos in `data/photos/` (set `SOCIO_DATA=/path` to keep them elsewhere, e.g. a mounted disk) (a JSON file; move to Postgres/Supabase once you're past a few thousand members).
 
 ### Email
 Set `RESEND_API_KEY` (resend.com, free tier is fine) and `MAIL_FROM`, plus `BASE_URL=https://yourdomain`. Without a key the server runs in dev mode: nothing is emailed and the login link appears on screen instead, which is fine for testing but not for launch.

@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const DATA = path.join(__dirname, "..", "data");
+const DATA = process.env.SOCIO_DATA ? path.resolve(process.env.SOCIO_DATA) : path.join(__dirname, "..", "data");
 const FILE = path.join(DATA, "db.json");
 
 const empty = () => ({ members: {}, byEmail: {}, tokens: {}, sessions: {}, intros: {}, blocks: [], passes: {} });

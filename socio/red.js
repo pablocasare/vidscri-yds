@@ -1,10 +1,13 @@
-/* socio. — la red, al estilo de una app de citas:
-   descubrir (un perfil cada vez), te quieren conocer, conexiones y perfil. */
+/* socio. — la red.
+   la mesa: cada día, hasta 6 personas sentadas a tu mesa.
+   invitaciones: te invitan a un café, una llamada o a comer.
+   tarjetero: las tarjetas de tus conexiones, con su contacto por detrás.
+   mi tarjeta: tu tarjeta de visita. */
 (function () {
   "use strict";
-  var L = window.SOCIO_LOCALE, R = L.red, API = (window.SOCIO_CONFIG || {}).api || "/api";
+  var L = window.SOCIO_LOCALE, R = L.red, API = (window.SOCIO_CONFIG || {}).api || "/api", ART = window.SocioArt;
   var app = document.getElementById("app");
-  var ME = null, view = "descubrir", queue = null, sub = null;
+  var ME = null, view = "mesa", stops = [];
 
   // ---------- utilidades ----------
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -17,60 +20,57 @@
       return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || "error"); e.status = r.status; throw e; } return j; });
     });
   }
-  function toast(t) {
-    var el = document.createElement("div"); el.className = "toast"; el.textContent = t;
-    document.body.appendChild(el); setTimeout(function () { el.remove(); }, 2200);
-  }
+  function toast(t) { var el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(function () { el.remove(); }, 2600); }
   function sheet(html, onOpen) {
     var m = document.createElement("div"); m.className = "modal";
     m.innerHTML = "<div>" + html + "</div>";
     m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
     document.body.appendChild(m);
     if (onOpen) onOpen(m.firstChild, function () { m.remove(); });
-    return m;
   }
   function confirmSheet(text, yes) {
-    sheet('<p class="sub" style="margin:4px 0 18px">' + esc(text) + '</p><div class="bar"><button class="chip" data-n>' + R.cancel + '</button><button class="btn sm" data-y>' + R.ok + "</button></div>",
+    sheet('<p class="sub" style="margin:4px 0 18px">' + esc(text) + '</p><div class="bar"><button class="btn ghost sm" data-n>' + R.cancel + '</button><button class="btn sm" data-y>' + R.ok + "</button></div>",
       function (box, close) { $("[data-n]", box).onclick = close; $("[data-y]", box).onclick = function () { close(); yes(); }; });
   }
+  var ink = function (type) { return ART.INKS[type] || ART.INKS.brand; };
+  var initial = function (n) { return esc((n || "?").charAt(0).toUpperCase()); };
 
-  var COLOR = { sigiloso: "#5b5f97", anfitrion: "#c8552f", arquitecto: "#3f6e7d", pionero: "#b8862a", imparable: "#4f7d4a", excepcion: "#161514" };
   var I = {
-    discover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M2 6v12M22 6v12"/></svg>',
-    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7.5-4.4-9.2-9.1C1.7 7.6 4 4.5 7.3 4.5c2 0 3.6 1.1 4.7 2.7 1.1-1.6 2.7-2.7 4.7-2.7 3.3 0 5.6 3.1 4.5 6.4C19.5 15.6 12 20 12 20z"/></svg>',
-    heartFill: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7.5-4.4-9.2-9.1C1.7 7.6 4 4.5 7.3 4.5c2 0 3.6 1.1 4.7 2.7 1.1-1.6 2.7-2.7 4.7-2.7 3.3 0 5.6 3.1 4.5 6.4C19.5 15.6 12 20 12 20z"/></svg>',
-    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
-    user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
-    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    mesa: '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="13" cy="13" r="5.5"/><circle cx="13" cy="3.5" r="1.6" fill="currentColor"/><circle cx="13" cy="22.5" r="1.6" fill="currentColor"/><circle cx="3.8" cy="8.5" r="1.6" fill="currentColor"/><circle cx="22.2" cy="8.5" r="1.6" fill="currentColor"/><circle cx="3.8" cy="17.5" r="1.6" fill="currentColor"/><circle cx="22.2" cy="17.5" r="1.6" fill="currentColor"/></svg>',
+    sobre: '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="6" width="20" height="14" rx="2"/><path d="M3.5 7l9.5 7 9.5-7"/></svg>',
+    tarjetero: '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="10" width="20" height="12" rx="2"/><path d="M5 10V7.5h16V10M7 7.5V5h12v2.5"/></svg>',
+    tarjeta: '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="6" width="21" height="14" rx="2"/><circle cx="9" cy="12" r="2.3"/><path d="M5.5 17c.8-1.6 2-2.4 3.5-2.4s2.7.8 3.5 2.4M15 11h5.5M15 14.5h4"/></svg>',
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
-    pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-6-5.5-6-11a6 6 0 0112 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>',
-    bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5h8v2"/></svg>',
-    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg>',
-    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
-    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>'
+    flip: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><path d="M4 12a8 8 0 0114-5.3M20 12a8 8 0 01-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>',
+    cafe: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 11h15v6a6 6 0 01-6 6h-3a6 6 0 01-6-6z"/><path d="M20 13h1.5a3 3 0 010 6H19.5M10 4c-1 1.5 1 2.5 0 4M14.5 4c-1 1.5 1 2.5 0 4"/></svg>',
+    llamada: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4.5h4l2 5-2.5 1.5a11 11 0 006.5 6.5L18.5 15l5 2v4a2 2 0 01-2 2C12 23 5 16 5 6.5a2 2 0 012-2z"/></svg>',
+    comida: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="14" cy="15" r="6.5"/><path d="M4 4v6a2 2 0 002 2v12M6 4v6M8 4v6M24 4c-2 1-3 4-3 7h3v13"/></svg>'
   };
 
   // ---------- estructura ----------
   function shell(top, inner) {
-    $$("body > .skip, .modal").forEach(function (el) { el.remove(); });
-    var tabs = [["descubrir", R.nav.descubrir, I.discover, 0], ["gustas", R.nav.gustas, I.heart, ME.pendingIn], ["conexiones", R.nav.conexiones, I.chat, ME.newConns], ["perfil", R.nav.perfil, I.user, 0]];
-    app.innerHTML = '<div class="app"><header class="top">' + top + '</header><div id="main">' + inner + "</div></div>" +
+    stops.forEach(function (s) { s(); }); stops = [];
+    $$(".modal, .toast").forEach(function (el) { el.remove(); });
+    var tabs = [["mesa", R.nav.mesa, I.mesa, 0], ["invitaciones", R.nav.invitaciones, I.sobre, ME.pendingIn], ["tarjetero", R.nav.tarjetero, I.tarjetero, ME.newConns], ["tarjeta", R.nav.tarjeta, I.tarjeta, 0]];
+    app.innerHTML = '<div class="app"><header class="top">' + top + '</header><div id="main" class="fade">' + inner + "</div></div>" +
       '<div class="tabbar"><nav>' + tabs.map(function (t) {
         return '<a href="#' + t[0] + '" aria-current="' + (view === t[0]) + '">' + t[2] + "<span>" + t[1] + "</span>" + (t[3] ? '<b class="badge">' + t[3] + "</b>" : "") + "</a>";
       }).join("") + "</nav></div>";
+    window.scrollTo(0, 0);
   }
   var logo = '<a class="navlogo" href="./">socio<i>.</i></a>';
-  function title(t, right) { return '<h1 class="ttl">' + esc(t) + "</h1>" + (right || "<span></span>"); }
+  function backBtn(id) { return '<button class="iconbtn" id="' + (id || "bk") + '" aria-label="' + R.back + '">' + I.back + "</button>"; }
+  function paintArt(root, animate) {
+    $$("canvas[data-emb]", root).forEach(function (cv) { stops.push(ART.draw(cv, cv.dataset.emb, { still: !animate })); });
+  }
 
   function route() {
     var h = location.hash.slice(1);
-    view = ["descubrir", "gustas", "conexiones", "perfil"].indexOf(h) >= 0 ? h : "descubrir";
-    sub = null;
+    view = ["mesa", "invitaciones", "tarjetero", "tarjeta"].indexOf(h) >= 0 ? h : "mesa";
     return api("/me").then(function (me) {
       ME = me;
-      if (!ME.bio || !ME.lookingFor.length) view = "perfil";
-      ({ descubrir: discover, gustas: likes, conexiones: conns, perfil: profile })[view]();
+      if (!ME.bio || !ME.lookingFor.length) view = "tarjeta";
+      ({ mesa: mesa, invitaciones: invitaciones, tarjetero: tarjetero, tarjeta: miTarjeta })[view]();
     }).catch(function (e) { if (e.status === 401) login(h === "entrar-caducado"); else fail(e); });
   }
   addEventListener("hashchange", route);
@@ -96,244 +96,214 @@
     });
   }
 
-  // ---------- perfil (como lo ven los demás) ----------
-  function photoBlock(p, i, likeable) {
-    var src = p.photos[i];
-    var inner = src ? '<div class="photo" style="background-image:url(\'' + esc(src) + '\')" role="img" aria-label="' + esc(p.name) + '"></div>'
-      : '<div class="ph" style="background:' + (COLOR[p.type] || "#777") + '">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</div>";
-    return '<section class="blk">' + inner + (likeable ? heart(src ? "photo" : "profile", i) : "") + "</section>";
+  // ---------- la tarjeta de visita ----------
+  function bcard(p, opts) {
+    opts = opts || {};
+    var c = ink(p.type), photo = p.photos && p.photos[0];
+    if (opts.small) {
+      return '<div class="bcard small" style="--c:' + c + '">' +
+        (photo ? '<span class="dotc" style="--c:' + c + ';background-image:url(\'' + esc(photo) + '\')"></span>' : '<span class="dotc" style="--c:' + c + '">' + initial(p.name) + "</span>") +
+        '<div class="who"><p class="nm">' + esc(p.name) + '</p><p class="ty">' + esc(p.typeName) + "</p></div>" + (opts.right || "") + "</div>";
+    }
+    return '<div class="bcard" style="--c:' + c + '">' +
+      (photo ? '<div class="pic" style="background-image:url(\'' + esc(photo) + '\')"></div>' : '<canvas class="emb" data-emb="' + esc(p.type) + '" aria-hidden="true"></canvas>') +
+      '<div class="who"><p class="nm">' + esc(p.name || "tu nombre") + '</p><p class="ty">' + esc(p.typeName) + '</p><p class="wh">' + esc([p.city, p.industry].filter(Boolean).join(" · ")) + "</p></div>" +
+      '<span class="mark">socio.</span>' + (opts.extra || "") + "</div>";
   }
-  function heart(kind, i) { return '<button class="heart" data-kind="' + kind + '" data-i="' + i + '" aria-label="conectar">' + I.heart + "</button>"; }
-  function promptBlock(q, a, kind, i, likeable) {
-    return '<section class="blk prompt"><p class="pq">' + esc(q) + '</p><p class="pa">' + esc(a) + "</p>" + (likeable ? heart(kind, i) : "") + "</section>";
-  }
-  function profileView(p, likeable) {
-    var out = [];
-    out.push('<h2 class="prof-name">' + esc(p.name) + "</h2>");
-    out.push('<p class="prof-sub">' + (p.score != null ? '<span class="compat">' + I.spark.replace("<svg", '<svg width="14" height="14"') + esc(R.compat(p.score)) + "</span>" : "") +
-      (p.demo ? '<span class="demo">' + R.demo + "</span>" : "") + "</p>");
-    out.push(photoBlock(p, 0, likeable));
-    var vit = [[I.spark, p.typeName], [I.pin, p.city], [I.bag, p.industry], [I.clock, p.years]].filter(function (v) { return v[1]; });
-    out.push('<section class="blk vitals"><div class="row">' + vit.map(function (v) { return '<span class="v">' + v[0] + esc(v[1]) + "</span>"; }).join("") + "</div>" +
-      (p.lookingFor.length ? '<div class="line">' + I.search + "<span>" + R.lookingFor + ": " + esc(p.lookingFor.join(" · ")) + "</span></div>" : "") + "</section>");
-    if (p.bio) out.push(promptBlock(R.building, p.bio, "bio", 0, likeable));
-    if (p.photos[1]) out.push(photoBlock(p, 1, likeable));
-    if (p.prompts[0]) out.push(promptBlock(p.prompts[0].q, p.prompts[0].a, "prompt", 0, likeable));
-    if (p.why && p.why.length) out.push('<section class="blk whys"><p class="pq">' + R.whyTitle + "</p><ul>" + p.why.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul></section>");
-    if (p.photos[2]) out.push(photoBlock(p, 2, likeable));
-    if (p.prompts[1]) out.push(promptBlock(p.prompts[1].q, p.prompts[1].a, "prompt", 1, likeable));
-    if (p.prompts[2]) out.push(promptBlock(p.prompts[2].q, p.prompts[2].a, "prompt", 2, likeable));
-    return '<article class="prof fade">' + out.join("") + "</article>";
-  }
-  // lo que se muestra en la hoja de "me gusta"
-  function likedItem(p, kind, i) {
-    if (kind === "photo") return '<div class="photo" style="background-image:url(\'' + esc(p.photos[i]) + '\')"></div>';
-    if (kind === "prompt") return '<div class="prompt"><p class="pq">' + esc(p.prompts[i].q) + '</p><p class="pa">' + esc(p.prompts[i].a) + "</p></div>";
-    if (kind === "bio") return '<div class="prompt"><p class="pq">' + R.building + '</p><p class="pa">' + esc(p.bio) + "</p></div>";
-    return '<div class="ph" style="aspect-ratio:auto;height:200px;font-size:96px;background:' + (COLOR[p.type] || "#777") + '">' + esc(p.name.charAt(0).toUpperCase()) + "</div>";
+  function details(p) {
+    var out = "";
+    if (p.why && p.why.length) out += '<div class="placecard"><h3>' + R.seatedBecause + "</h3><ul>" + p.why.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul></div>";
+    if (p.bio) out += '<div class="block"><h4>' + R.building + "</h4><p>" + esc(p.bio) + "</p></div>";
+    (p.prompts || []).forEach(function (q) { out += '<div class="block"><h4>' + esc(q.q) + "</h4><p>" + esc(q.a) + "</p></div>"; });
+    if (p.lookingFor && p.lookingFor.length) out += '<div class="block"><h4>' + R.lookingFor + '</h4><div class="goalrow">' + p.lookingFor.map(function (g) { return "<span>" + esc(g) + "</span>"; }).join("") + "</div></div>";
+    return out;
   }
 
-  // ---------- descubrir ----------
-  function discover() {
-    shell(logo + '<span></span>', '<p class="note" style="text-align:center;padding:40px">…</p>');
-    (queue ? Promise.resolve({ matches: queue }) : api("/matches")).then(function (j) {
-      if (j.needQuiz) {
-        $("#main").innerHTML = '<div class="empty"><h2>' + R.welcomeTitle + '</h2><p class="sub">' + R.noQuiz + '</p><a class="btn" href="./">' + R.doQuiz + "</a></div>";
-        return;
-      }
-      queue = j.matches;
-      showNext();
+  // ---------- la mesa ----------
+  var MESA = null;
+  function mesa() {
+    shell(logo + "<span></span>", '<p class="hint" style="padding:60px 0">…</p>');
+    api("/mesa").then(function (j) {
+      MESA = j;
+      var main = $("#main");
+      if (j.needQuiz) { main.innerHTML = '<div class="empty"><h2>' + R.tableTitle + '</h2><p class="sub">' + R.noQuiz + '</p><a class="btn" href="./">' + R.doQuiz + "</a></div>"; return; }
+      var d = new Date(), n = j.seats.length;
+      var open = j.seats.filter(function (s) { return s.state === "open" || s.state === "invitedYou"; }).length;
+      var seats = j.seats.map(function (p, i) {
+        var a = (-90 + i * 360 / Math.max(n, 1)) * Math.PI / 180, r = 38, up = Math.sin(a) < -0.3;
+        var done = p.state === "passed";
+        var photo = p.photos[0] ? "background-image:url('" + esc(p.photos[0]) + "');" : "";
+        return '<button class="seat ' + p.state + (done ? " done" : "") + (up ? " north" : "") + '" data-i="' + i + '" style="left:' + (50 + r * Math.cos(a)) + "%;top:" + (50 + r * Math.sin(a)) + '%">' +
+          '<span class="disc" style="--c:' + ink(p.type) + ";" + photo + '">' + (photo ? "" : initial(p.name)) + "</span>" +
+          '<span class="nm">' + esc(p.name) + '</span><span class="st8">' + esc(R.seatState[p.state] || p.typeName) + "</span></button>";
+      }).join("");
+      main.innerHTML =
+        '<div class="when"><p class="day">' + R.days[d.getDay()] + "</p><p>" + d.getDate() + " de " + R.months[d.getMonth()] + " · " + (n ? R.tableSub(n) : R.tableTitle) + "</p></div>" +
+        '<div class="table"><div class="cloth"></div><div class="centre"><div><b>' + open + "</b><span>" + (open === 1 ? "sitio libre" : "sitios libres") + "</span></div></div>" + seats + "</div>" +
+        '<p class="hint">' + (!n ? R.tableEmpty : open ? R.tableHint : R.tableDone) + "</p>";
+      $$(".seat", main).forEach(function (b) { b.onclick = function () { dossier(j.seats[+b.dataset.i]); }; });
     }).catch(fail);
   }
-  function showNext() {
-    var main = $("#main"), old = $(".skip"); if (old) old.remove();
-    if (!queue.length) {
-      main.innerHTML = '<div class="empty fade"><h2>' + R.emptyTitle + '</h2><p class="sub">' + R.emptyBody + '</p><button class="link" id="rs">' + R.reset + "</button></div>";
-      $("#rs").onclick = function () { api("/pass/reset", "POST", {}).then(function () { queue = null; discover(); }); };
-      return;
-    }
-    var p = queue[0];
-    window.scrollTo(0, 0);
-    main.innerHTML = profileView(p, true);
-    var skip = document.createElement("button");
-    skip.className = "skip"; skip.setAttribute("aria-label", "saltar"); skip.innerHTML = I.x;
-    document.body.appendChild(skip);
-    skip.onclick = function () {
-      skip.disabled = true;
-      api("/pass", "POST", { to: p.id }).catch(function () {});
-      leave("out-left");
-    };
-    $$(".heart", main).forEach(function (b) { b.onclick = function () { likeSheet(p, b.dataset.kind, +b.dataset.i); }; });
+
+  // ficha de una persona de la mesa
+  function dossier(p, from) {
+    var actions = "";
+    if (p.state === "open") actions = '<div class="actions"><button class="btn ghost" id="pass">' + R.pass + '</button><button class="btn" id="inv">' + R.invite + "</button></div>";
+    else if (p.state === "invitedYou") actions = '<div class="actions" style="grid-template-columns:1fr"><a class="btn" href="#invitaciones">' + R.seatState.invitedYou + " →</a></div>";
+    shell(backBtn() + (p.score != null ? '<span class="fit">' + esc(R.compat(p.score)) + "</span>" : "") + (p.demo ? '<span class="small">' + R.demo + "</span>" : ""),
+      '<div class="dossier">' + bcard(p) + details(p) + (p.state === "invited" ? '<p class="note">' + R.sent + " ✓</p>" : "") + "</div>" + actions);
+    paintArt($("#main"), true);
+    $("#bk").onclick = from || mesa;
+    var pass = $("#pass"), inv = $("#inv");
+    if (pass) pass.onclick = function () { pass.disabled = true; api("/pass", "POST", { to: p.id }).then(mesa).catch(fail); };
+    if (inv) inv.onclick = function () { inviteSheet(p); };
   }
-  function leave(cls) {
-    var a = $(".prof"); if (a) a.classList.add(cls);
-    setTimeout(function () { queue.shift(); showNext(); }, 300);
-  }
-  function likeSheet(p, kind, i) {
+  function inviteSheet(p) {
     if (!ME.bio) return toast(R.needProfile);
-    sheet('<p class="sheet-name">' + esc(p.name) + '</p><div class="likebox">' + likedItem(p, kind, i) + "</div>" +
-      '<div class="comment"><textarea id="cm" rows="1" maxlength="400" placeholder="' + esc(R.commentPh) + '"></textarea></div>' +
-      '<p class="note">' + R.commentHint + '</p><p class="err" id="lerr"></p><button class="btn" id="snd" style="margin-top:10px">' + R.sendLike + "</button>",
+    var fmt = "cafe";
+    sheet('<p class="sheet-ttl">' + esc(R.inviteTitle(p.name)) + '</p><div class="formats">' +
+      ["cafe", "llamada", "comida"].map(function (f) { return '<button class="fmt" data-f="' + f + '" aria-pressed="' + (f === fmt) + '">' + I[f] + R.formats[f] + "</button>"; }).join("") +
+      '</div><textarea id="nt" rows="3" maxlength="400" placeholder="' + esc(R.notePh) + '"></textarea><p class="note">' + R.noteHint + '</p><p class="err" id="ie"></p><button class="btn" id="go" style="margin-top:8px">' + R.send + "</button>",
       function (box, close) {
-        var ta = $("#cm", box);
-        ta.oninput = function () { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; };
-        $("#snd", box).onclick = function () {
-          $("#snd", box).disabled = true;
-          api("/intro", "POST", { to: p.id, message: ta.value.trim(), about: { kind: kind, i: i } }).then(function (j) {
+        $$("[data-f]", box).forEach(function (b) { b.onclick = function () { fmt = b.dataset.f; $$("[data-f]", box).forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); }; });
+        $("#go", box).onclick = function () {
+          $("#go", box).disabled = true;
+          api("/intro", "POST", { to: p.id, message: $("#nt", box).value.trim(), format: fmt }).then(function (j) {
             close();
-            toast(j.matched ? "¡conectados! mira en conexiones" : R.likeSent);
-            if (j.matched) ME.newConns = (ME.newConns || 0) + 1;
-            leave("out-up");
-          }).catch(function (e) {
-            $("#snd", box).disabled = false;
-            $("#lerr", box).textContent = e.message === "limit" ? R.limit : e.message;
-          });
+            if (j.matched) { ME.newConns = (ME.newConns || 0) + 1; toast(R.matched); } else toast(R.sent);
+            mesa();
+          }).catch(function (e) { $("#go", box).disabled = false; $("#ie", box).textContent = e.message === "limit" ? R.limit : e.message; });
         };
       });
   }
 
-  // ---------- te quieren conocer ----------
-  var INTROS = null;
-  function loadIntros() { return api("/intros").then(function (j) { INTROS = j; return j; }); }
-  function likes() {
-    shell(title(R.likesTitle), "");
-    loadIntros().then(function (j) {
+  // ---------- invitaciones ----------
+  function invitaciones() {
+    shell('<h1 class="ttl">' + R.invTitle + "</h1><span></span>", "");
+    api("/intros").then(function (j) {
       var main = $("#main");
-      if (!j.incoming.length) { main.innerHTML = '<div class="empty fade"><p class="sub">' + R.likesEmpty + "</p></div>"; return; }
-      main.innerHTML = '<div class="likes fade">' + j.incoming.map(function (r, k) {
-        var p = r.person, pic = p.photos[0] ? '<div class="photo" style="background-image:url(\'' + esc(p.photos[0]) + '\')"></div>' : '<div class="ph" style="background:' + (COLOR[p.type] || "#777") + '">' + esc(p.name.charAt(0).toUpperCase()) + "</div>";
-        return '<button class="lk" data-k="' + k + '">' + pic + '<span class="meta"><b>' + esc(p.name) + '</b><span class="said">' + esc(r.message || aboutLabel(r.about)) + "</span></span></button>";
-      }).join("") + "</div>";
-      $$(".lk", main).forEach(function (b) { b.onclick = function () { openLike(j.incoming[+b.dataset.k]); }; });
+      var html = j.incoming.length ? j.incoming.map(function (r, k) {
+        var p = r.person, f = r.format || "cafe";
+        return '<article class="ticket" style="--c:' + ink(p.type) + '"><div class="stub">' + I[f] + "<b>" + R.formatShort[f] + '</b></div><div class="tbody">' +
+          "<h3>" + esc(R.invitesYou(p.name, R.formats[f])) + '</h3><p class="meta">' + esc([p.typeName, p.city, p.industry].filter(Boolean).join(" · ")) + "</p>" +
+          (r.message ? "<q>" + esc(r.message) + "</q>" : "") +
+          '<div class="row"><button class="btn ghost" data-see="' + k + '">ver tarjeta</button><button class="btn ghost" data-no="' + k + '">' + R.decline + '</button><button class="btn" data-yes="' + k + '">' + R.accept + "</button></div></div></article>";
+      }).join("") : '<div class="empty"><p class="sub">' + R.invEmpty + "</p></div>";
+      if (j.outgoing.length) html += '<p class="sec">' + R.sentTitle + "</p>" + j.outgoing.map(function (r) {
+        var p = r.person, photo = p.photos[0] ? "background-image:url('" + esc(p.photos[0]) + "')" : "";
+        return '<div class="sentrow"><span class="dotc" style="--c:' + ink(p.type) + ";" + photo + '">' + (photo ? "" : initial(p.name)) + '</span><div style="flex:1"><b>' + esc(p.name) + "</b><span>" + R.formats[r.format || "cafe"] + " · " + (r.status === "pending" ? R.pending : R.declined) + "</span></div></div>";
+      }).join("");
+      main.innerHTML = html;
+      function respond(r, ok) {
+        api("/intro/respond", "POST", { id: r.id, accept: ok }).then(function () {
+          ME.pendingIn = Math.max(0, ME.pendingIn - 1);
+          if (ok) { ME.newConns = (ME.newConns || 0) + 1; toast("su tarjeta ya está en tu tarjetero"); location.hash = "#tarjetero"; } else invitaciones();
+        }).catch(fail);
+      }
+      $$("[data-yes]", main).forEach(function (b) { b.onclick = function () { b.disabled = true; respond(j.incoming[+b.dataset.yes], true); }; });
+      $$("[data-no]", main).forEach(function (b) { b.onclick = function () { b.disabled = true; respond(j.incoming[+b.dataset.no], false); }; });
+      $$("[data-see]", main).forEach(function (b) { b.onclick = function () { var p = j.incoming[+b.dataset.see].person; dossier(Object.assign({}, p, { state: "seen" }), invitaciones); }; });
     }).catch(fail);
-  }
-  function aboutLabel(a) {
-    return "le ha gustado " + (!a || a.kind === "profile" ? R.yourProfile : a.kind === "photo" ? R.yourPhoto : "tu respuesta");
-  }
-  function openLike(r) {
-    var p = r.person, a = r.about || {};
-    var what = a.kind === "photo" ? R.yourPhoto : a.kind === "prompt" ? "tu respuesta" : R.yourProfile;
-    shell('<button class="iconbtn" id="bk" aria-label="atrás">' + I.back + "</button><span></span>",
-      '<div class="likenote fade" style="margin:6px 20px 14px"><p class="who">' + esc(R.likedYour(p.name, what)) + "</p>" +
-      (a.kind === "prompt" ? '<p class="q">' + esc(a.q) + ": " + esc(a.a) + "</p>" : "") +
-      (a.kind === "photo" && a.photo ? '<div class="photo" style="height:120px;width:96px;border-radius:12px;aspect-ratio:auto;margin-bottom:10px;background-image:url(\'' + esc(a.photo) + '\')"></div>' : "") +
-      (r.message ? '<span class="c">' + esc(r.message) + "</span>" : "") + "</div>" + profileView(p, false) +
-      '<div class="actions"><button class="skip" id="no" aria-label="ahora no">' + I.x + '</button><button class="btn" id="yes">' + R.connect + "</button></div>");
-    window.scrollTo(0, 0);
-    $("#bk").onclick = likes;
-    function respond(accept) {
-      api("/intro/respond", "POST", { id: r.id, accept: accept }).then(function () {
-        ME.pendingIn = Math.max(0, ME.pendingIn - 1);
-        if (accept) { toast("¡conectados!"); location.hash = "#conexiones"; } else likes();
-      }).catch(fail);
-    }
-    $("#no").onclick = function () { respond(false); };
-    $("#yes").onclick = function () { respond(true); };
   }
 
-  // ---------- conexiones ----------
-  function avatar(p) {
-    return p.photos[0] ? '<span class="av" style="background-image:url(\'' + esc(p.photos[0]) + '\')"></span>' : '<span class="av" style="background:' + (COLOR[p.type] || "#777") + '">' + esc(p.name.charAt(0).toUpperCase()) + "</span>";
-  }
-  function conns() {
-    shell(title(R.connTitle), "");
-    loadIntros().then(function (j) {
-      var main = $("#main");
-      var html = j.connections.length ? '<ul class="conns fade">' + j.connections.map(function (r, k) {
-        return '<li><button class="conn" data-k="' + k + '">' + avatar(r.person) + '<span style="flex:1;min-width:0"><b>' + esc(r.person.name) + "</b><span>" + esc(r.isNew ? R.newConn : (r.person.typeName + " · " + r.person.city)) + "</span></span>" + (r.isNew ? '<i class="new"></i>' : "") + "</button></li>";
-      }).join("") + "</ul>" : '<div class="empty fade"><p class="sub">' + R.connEmpty + "</p></div>";
-      if (j.outgoing.length) html += '<p class="sec">' + R.sentTitle + '</p><ul class="conns">' + j.outgoing.map(function (r) {
-        return '<li><div class="conn">' + avatar(r.person) + '<span style="flex:1;min-width:0"><b>' + esc(r.person.name) + "</b><span>" + (r.status === "pending" ? R.pending : R.declined) + "</span></span></div></li>";
-      }).join("") + "</ul>";
-      main.innerHTML = html;
-      $$(".conn[data-k]", main).forEach(function (b) { b.onclick = function () { openConn(j.connections[+b.dataset.k]); }; });
+  // ---------- tarjetero ----------
+  function tarjetero() {
+    shell('<h1 class="ttl">' + R.holderTitle + '</h1><span class="count" id="cnt"></span>', "");
+    api("/intros").then(function (j) {
+      var main = $("#main"), list = j.connections;
+      $("#cnt").textContent = list.length ? R.holderSub(list.length) : "";
+      if (!list.length) { main.innerHTML = '<div class="empty"><p class="sub">' + R.holderEmpty + "</p></div>"; return; }
+      main.innerHTML = '<div class="holder">' + list.map(function (r, k) {
+        return '<button class="slotc" data-k="' + k + '" style="position:relative">' + bcard(r.person) + (r.isNew ? '<span class="newtag">' + R.newCard + "</span>" : "") + "</button>";
+      }).join("") + "</div>";
+      paintArt(main, false);
+      $$(".slotc", main).forEach(function (b) { b.onclick = function () { openCard(list[+b.dataset.k]); }; });
     }).catch(fail);
   }
-  function openConn(r) {
+  function openCard(r) {
     var p = r.person, c = r.contact, rows = [];
     rows.push('<li><a href="mailto:' + esc(c.email) + '"><span><small>email</small>' + esc(c.email) + "</span><b>" + R.write + "</b></a></li>");
     if (c.whatsapp) rows.push('<li><a href="https://wa.me/' + esc(c.whatsapp.replace(/[^\d]/g, "")) + '"><span><small>whatsapp</small>' + esc(c.whatsapp) + "</span><b>" + R.write + "</b></a></li>");
     if (c.instagram) rows.push('<li><a href="https://instagram.com/' + esc(c.instagram) + '"><span><small>instagram</small>@' + esc(c.instagram) + "</span><b>→</b></a></li>");
     if (c.linkedin) rows.push('<li><a href="' + esc(/^https?:\/\//.test(c.linkedin) ? c.linkedin : "https://" + c.linkedin) + '"><span><small>linkedin</small>' + esc(c.linkedin) + "</span><b>→</b></a></li>");
-    shell('<button class="iconbtn" id="bk" aria-label="atrás">' + I.back + '</button><button class="link" id="blk">' + R.block + "</button>",
-      '<div style="padding:0 14px"><section class="blk vitals fade"><p class="sec" style="margin:14px 18px 4px">' + R.contact + '</p><ul class="contact">' + rows.join("") + "</ul></section>" +
-      (r.message ? '<div class="likenote" style="margin:0 0 12px"><p class="who">' + esc(r.person.name) + '</p><span class="c">' + esc(r.message) + "</span></div>" : "") +
-      "</div>" + profileView(p, false));
-    window.scrollTo(0, 0);
+    var back = '<div class="bcard" style="--c:' + ink(p.type) + '"><ul class="contact">' + rows.join("") + "</ul></div>";
+    shell(backBtn() + '<button class="link" id="blk">' + R.block + "</button>",
+      '<div class="dossier" style="padding-bottom:40px"><div class="flipwrap"><div class="flipper on" id="fl"><div class="face">' + bcard(p) + '</div><div class="face backface">' + back + "</div></div></div>" +
+      '<button class="btn ghost" id="flip" style="margin-bottom:18px">' + I.flip + R.flip + "</button>" +
+      (r.message ? '<div class="placecard"><h3>' + esc(r.mine ? "tu nota" : p.name) + " · " + R.formats[r.format || "cafe"] + '</h3><p class="sub" style="margin:0">“' + esc(r.message) + "”</p></div>" : "") +
+      details(p) + "</div>");
+    paintArt($("#main"), true);
     if (r.isNew) { api("/seen", "POST", { id: r.id }).catch(function () {}); ME.newConns = Math.max(0, (ME.newConns || 1) - 1); r.isNew = false; }
-    $("#bk").onclick = conns;
-    $("#blk").onclick = function () { confirmSheet(R.blockConfirm, function () { api("/block", "POST", { id: p.id }).then(conns); }); };
+    $("#flip").onclick = function () { $("#fl").classList.toggle("on"); };
+    $("#bk").onclick = tarjetero;
+    $("#blk").onclick = function () { confirmSheet(R.blockConfirm, function () { api("/block", "POST", { id: p.id }).then(tarjetero); }); };
   }
 
-  // ---------- mi perfil ----------
-  var draft = null, mode = "edit";
-  function profile() {
+  // ---------- mi tarjeta ----------
+  var draft = null;
+  function miTarjeta() {
     var first = !ME.bio || !ME.lookingFor.length;
     draft = draft || { name: ME.name, city: ME.city, bio: ME.bio, lookingFor: ME.lookingFor.slice(), prompts: ME.prompts.slice(), whatsapp: ME.whatsapp, instagram: ME.instagram, linkedin: ME.linkedin, visible: ME.visible, photos: ME.photos.slice() };
-    if (first) mode = "edit";
-    shell(title(first ? R.welcomeTitle : R.nav.perfil, ""),
-      (first ? '<p class="note" style="margin:0 20px 10px">' + R.welcomeBody + "</p>" :
-        '<div class="seg"><button data-m="edit" aria-pressed="' + (mode === "edit") + '">' + R.edit + '</button><button data-m="view" aria-pressed="' + (mode === "view") + '">' + R.view + "</button></div>") +
-      '<div id="pbody"></div>');
-    $$("[data-m]").forEach(function (b) { b.onclick = function () { mode = b.dataset.m; profile(); }; });
-    if (mode === "view") {
-      api("/me").then(function (me) { ME = me; $("#pbody").innerHTML = profileView(ME.public, false); });
-      return;
-    }
+    shell('<h1 class="ttl">' + (first ? R.welcomeTitle : R.nav.tarjeta) + "</h1><span></span>", '<div id="pbody"></div>');
     renderEdit(first);
+  }
+  function previewCard() {
+    var pub = Object.assign({}, ME.public, { name: (draft.name || "").split(" ")[0], city: draft.city, photos: draft.photos.map(function (f) { return "/foto/" + f; }) });
+    var box = $("#pv"); if (!box) return;
+    stops.forEach(function (s) { s(); }); stops = [];
+    box.innerHTML = bcard(pub);
+    paintArt(box, true);
   }
   function renderEdit(first) {
     var cities = Object.keys(L.cities).sort(function (a, b) { return a.localeCompare(b, "es"); });
     var tname = ME.type && L.types[ME.type] ? L.types[ME.type].name : null;
-    var slots = [0, 1, 2].map(function (i) {
-      var f = draft.photos[i];
-      return f ? '<div class="slot has" style="background-image:url(\'/foto/' + esc(f) + '\')"><button class="x" data-del="' + i + '" aria-label="quitar">×</button></div>'
-        : '<label class="slot" style="margin:0"><span class="plus">+</span><input type="file" accept="image/*" aria-label="añadir foto"></label>';
-    }).join("");
+    var photo = draft.photos[0];
     var pslots = [0, 1, 2].map(function (i) {
       var p = draft.prompts[i];
       return p ? '<button type="button" class="pslot has" data-p="' + i + '"><b>' + esc(L.prompts[p.q]) + "</b><span>" + esc(p.a) + "</span></button>"
-        : '<button type="button" class="pslot" data-p="' + i + '"><b><em>' + R.addPrompt + "</em></b></button>";
+        : '<button type="button" class="pslot" data-p="' + i + '"><b><em>+ ' + R.addPrompt + "</em></b></button>";
     }).join("");
     $("#pbody").innerHTML =
-      '<form class="edit fade" id="pf" novalidate>' +
-      '<p class="sec" style="margin-left:0">' + R.photos + '</p><div class="slots">' + slots + '</div><p class="note">' + R.photosHint + "</p>" +
-      '<p class="sec" style="margin-left:0">' + R.building + '</p><textarea id="bio" maxlength="280" rows="3" placeholder="' + esc(R.buildingPh) + '">' + esc(draft.bio) + "</textarea>" +
-      '<p class="sec" style="margin-left:0">' + R.prompts + "</p>" + pslots + '<p class="note">' + R.promptsHint + "</p>" +
-      '<p class="sec" style="margin-left:0">' + R.goals + '</p><div class="goals" id="goals">' + L.goals.map(function (g) {
-        return '<button type="button" class="chip" data-g="' + g.key + '" aria-pressed="' + (draft.lookingFor.indexOf(g.key) >= 0) + '">' + esc(g.label) + "</button>";
-      }).join("") + "</div>" +
-      '<p class="sec" style="margin-left:0">' + R.basics + "</p>" +
-      (tname ? '<p class="note">tu tipo: <b style="color:var(--ink)">' + esc(tname) + '</b> · <a href="./">repetir el test</a></p>' : '<p class="note">' + R.noQuiz + ' <a href="./">' + R.doQuiz + "</a></p>") +
+      '<form class="edit" id="pf" novalidate>' +
+      (first ? '<p class="note" style="margin-top:0">' + R.welcomeBody + "</p>" : "") +
+      '<div class="preview" id="pv"></div>' +
+      '<div class="photoedit"><label class="ph" style="margin:0;' + (photo ? "background-image:url('/foto/" + esc(photo) + "');border-style:solid" : "") + '">' + (photo ? "" : "+") + '<input type="file" accept="image/*" aria-label="' + R.photo + '"></label>' +
+      '<div><b>' + R.photo + '</b><p class="note" style="margin:2px 0 0">' + R.photoHint + "</p>" + (photo ? '<button type="button" class="link" id="rmph" style="padding:4px 0">' + R.remove + "</button>" : "") + "</div></div>" +
       '<label for="nm">' + L.ui.name + '</label><input type="text" id="nm" maxlength="80" value="' + esc(draft.name) + '">' +
       '<label for="ct">' + L.ui.cityTitle + '</label><select id="ct"><option value=""></option>' + cities.map(function (c) { return "<option" + (c === draft.city ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") + "</select>" +
-      '<p class="sec" style="margin-left:0">' + R.contactTitle + '</p><p class="note" style="margin-top:0">' + R.contactHint + "</p>" +
+      (tname ? '<p class="note">tu tipo: <b style="color:' + ink(ME.type) + '">' + esc(tname) + '</b> · <a href="./">' + R.retake + "</a></p>" : '<p class="note">' + R.noQuiz + ' <a href="./">' + R.doQuiz + "</a></p>") +
+      '<p class="sec2">' + R.buildingLabel + '</p><textarea id="bio" maxlength="280" rows="3" placeholder="' + esc(R.buildingPh) + '">' + esc(draft.bio) + "</textarea>" +
+      '<p class="sec2">' + R.goals + '</p><div class="goals">' + L.goals.map(function (g) {
+        return '<button type="button" class="chip" data-g="' + g.key + '" aria-pressed="' + (draft.lookingFor.indexOf(g.key) >= 0) + '">' + esc(g.label) + "</button>";
+      }).join("") + "</div>" +
+      '<p class="sec2">' + R.prompts + '</p><p class="note" style="margin-top:-4px">' + R.promptsHint + "</p>" + pslots +
+      '<p class="sec2">' + R.contactTitle + '</p><p class="note" style="margin-top:-4px">' + R.contactHint + "</p>" +
       '<label for="wa">' + R.whatsapp + '</label><input type="text" id="wa" inputmode="tel" maxlength="30" placeholder="+34 600 000 000" value="' + esc(draft.whatsapp) + '">' +
       '<label for="ig">' + R.instagram + '</label><input type="text" id="ig" maxlength="40" placeholder="@tuusuario" value="' + esc(draft.instagram) + '">' +
       '<label for="li">' + R.linkedin + '</label><input type="text" id="li" maxlength="120" placeholder="linkedin.com/in/…" value="' + esc(draft.linkedin) + '">' +
       '<label class="check"><input type="checkbox" id="vis"' + (draft.visible ? " checked" : "") + "><span>" + R.visible + "</span></label>" +
       '<p class="err" id="perr" role="alert"></p>' +
-      '<div class="sticky"><button class="btn">' + (first ? "listo" : R.save) + "</button></div>" +
+      '<div class="sticky"><button class="btn">' + (first ? R.done : R.save) + "</button></div>" +
       '<div class="bar"><button type="button" class="link" id="out">' + R.logout + '</button><button type="button" class="link" id="del">' + R.del + "</button></div></form>";
+    previewCard();
 
     function grab() {
       draft.bio = $("#bio").value; draft.name = $("#nm").value; draft.city = $("#ct").value;
       draft.whatsapp = $("#wa").value; draft.instagram = $("#ig").value; draft.linkedin = $("#li").value; draft.visible = $("#vis").checked;
     }
     function persist() { grab(); return api("/me", "POST", draft); }
+    $("#nm").oninput = $("#ct").onchange = function () { grab(); previewCard(); };
 
-    $$(".slot input").forEach(function (inp) {
-      inp.onchange = function () {
-        var f = inp.files[0]; if (!f) return;
-        inp.closest(".slot").innerHTML = '<span class="note">…</span>';
-        resize(f).then(function (data) { return api("/photo", "POST", { data: data }); })
-          .then(function (j) { grab(); draft.photos = j.photos; renderEdit(first); })
-          .catch(function () { toast(R.photoErr); grab(); renderEdit(first); });
-      };
-    });
-    $$("[data-del]").forEach(function (b) {
-      b.onclick = function (e) { e.preventDefault(); draft.photos.splice(+b.dataset.del, 1); persist().then(function () { renderEdit(first); }); };
-    });
+    $(".photoedit input").onchange = function () {
+      var f = this.files[0]; if (!f) return;
+      grab();
+      var old = draft.photos.slice();
+      (old.length ? api("/me", "POST", Object.assign({}, draft, { photos: [] })) : Promise.resolve()).then(function () { return resize(f); })
+        .then(function (data) { return api("/photo", "POST", { data: data }); })
+        .then(function (j) { draft.photos = j.photos.slice(-1); renderEdit(first); })
+        .catch(function () { toast(R.photoErr); draft.photos = []; renderEdit(first); });
+    };
+    var rm = $("#rmph"); if (rm) rm.onclick = function () { draft.photos = []; persist().then(function () { renderEdit(first); }); };
     $$("[data-p]").forEach(function (b) { b.onclick = function () { grab(); editPrompt(+b.dataset.p, function () { persist().then(function () { renderEdit(first); }); }); }; });
     $$("[data-g]").forEach(function (b) {
       b.onclick = function () {
@@ -350,7 +320,7 @@
       persist().then(function () {
         ME.bio = draft.bio; ME.lookingFor = draft.lookingFor.slice();
         toast(R.saved);
-        if (first) { draft = null; queue = null; location.hash = "#descubrir"; if (view === "descubrir") route(); }
+        if (first) { draft = null; location.hash = "#mesa"; if (view === "mesa") route(); }
       }).catch(function (e) { err.textContent = e.message; });
     });
     $("#out").onclick = function () { api("/logout", "POST", {}).then(function () { location.href = "./"; }); };
@@ -360,7 +330,7 @@
     var cur = draft.prompts[i];
     function pickQ() {
       var used = draft.prompts.map(function (p, k) { return k === i ? -1 : p.q; });
-      sheet('<p class="sheet-name">' + R.pickPrompt + '</p><ul class="qlist">' + L.prompts.map(function (q, k) {
+      sheet('<p class="sheet-ttl">' + R.pickPrompt + '</p><ul class="qlist">' + L.prompts.map(function (q, k) {
         return used.indexOf(k) >= 0 ? "" : '<li><button data-q="' + k + '">' + esc(q) + "</button></li>";
       }).join("") + "</ul>" + (cur ? '<button class="link" id="rm">' + R.remove + "</button>" : ""), function (box, close) {
         $$("[data-q]", box).forEach(function (b) { b.onclick = function () { close(); answer(+b.dataset.q); }; });
@@ -368,7 +338,7 @@
       });
     }
     function answer(q) {
-      sheet('<p class="note" style="margin-top:0">' + esc(L.prompts[q]) + '</p><textarea id="pa" rows="4" maxlength="200" placeholder="' + esc(R.answerPh) + '">' + esc(cur && cur.q === q ? cur.a : "") + '</textarea><div class="bar"><button class="chip" id="cq">cambiar pregunta</button><button class="btn sm" id="ok">' + R.save + "</button></div>",
+      sheet('<p class="sheet-ttl" style="font-size:24px">' + esc(L.prompts[q]) + '</p><textarea id="pa" rows="4" maxlength="200" placeholder="' + esc(R.answerPh) + '">' + esc(cur && cur.q === q ? cur.a : "") + '</textarea><div class="bar"><button class="btn ghost sm" id="cq">' + R.changeQ + '</button><button class="btn sm" id="ok">' + R.save + "</button></div>",
         function (box, close) {
           var ta = $("#pa", box); ta.focus();
           $("#cq", box).onclick = function () { close(); pickQ(); };
@@ -382,19 +352,16 @@
     }
     if (cur) answer(cur.q); else pickQ();
   }
-  // reduce la foto en el navegador antes de subirla
   function resize(file) {
     return new Promise(function (ok, bad) {
       var img = new Image(), url = URL.createObjectURL(file);
       img.onload = function () {
-        var max = 1080, s = Math.min(1, max / Math.max(img.width, img.height));
+        var s = Math.min(1, 1080 / Math.max(img.width, img.height));
         var c = document.createElement("canvas"); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
-        ok(c.toDataURL("image/jpeg", 0.85));
+        URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.85));
       };
-      img.onerror = bad;
-      img.src = url;
+      img.onerror = bad; img.src = url;
     });
   }
 

@@ -239,12 +239,40 @@ const routes = {
     send(res, 200, { matches: list });
   },
 
+  // la mesa de hoy: hasta 6 personas elegidas para ti, se renueva cada día
+  "GET /api/mesa": (req, res) => {
+    const m = me(req); if (!m) return send(res, 401, { error: "sin sesión" });
+    if (!m.type) return send(res, 200, { needQuiz: true, seats: [] });
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+    const mine = connectionsOf(m.id);
+    if (!m.mesa || m.mesa.day !== today) {
+      const seen = new Set(mine.map((i) => (i.from === m.id ? i.to : i.from)));
+      const passed = db().passes[m.id] || {};
+      for (const [k, t] of Object.entries(passed)) if (store.now() - t < 30 * DAY) seen.add(k);
+      const ids = Object.values(db().members)
+        .filter((o) => o.id !== m.id && visible(o) && o.pais === m.pais && !seen.has(o.id) && !blocked(m.id, o.id))
+        .map((o) => ({ id: o.id, s: M.score(m, o).score, real: o.demo ? 0 : 1 }))
+        // la gente real se sienta antes que los perfiles de ejemplo
+        .filter((o) => o.s >= 15).sort((a, b) => b.real - a.real || b.s - a.s).slice(0, 6).map((o) => o.id);
+      m.mesa = { day: today, ids };
+      store.save();
+    }
+    const passed = db().passes[m.id] || {};
+    const seats = m.mesa.ids.map((id) => db().members[id]).filter((o) => o && visible(o) && !blocked(m.id, o.id)).map((o) => {
+      const i = mine.find((x) => x.from === o.id || x.to === o.id);
+      const state = i ? (i.status === "accepted" ? "connected" : i.from === m.id ? "invited" : "invitedYou") : passed[o.id] ? "passed" : "open";
+      return Object.assign(M.publicView(o), M.score(m, o), { state });
+    });
+    send(res, 200, { day: today, seats });
+  },
+
   "POST /api/intro": async (req, res) => {
     const m = me(req); if (!m) return send(res, 401, { error: "sin sesión" });
     if (!m.bio) return send(res, 400, { error: "completa tu perfil antes de pedir presentaciones." });
     const b = await body(req), to = db().members[str(b.to, 40)], msg = str(b.message, 400);
     if (!visible(to) || to.id === m.id || blocked(m.id, to.id)) return send(res, 404, { error: "no disponible" });
     const a = b.about || {}, about = { kind: ["photo", "prompt", "bio", "profile"].includes(a.kind) ? a.kind : "profile", i: Number.isInteger(a.i) ? a.i : 0 };
+    const format = ["cafe", "llamada", "comida"].includes(b.format) ? b.format : "cafe";
     const existing = connectionsOf(m.id).find((i) => i.from === to.id || i.to === to.id);
     if (existing && existing.from === to.id && existing.status === "pending") {
       // los dos se han dado "me gusta": conexión directa
@@ -255,10 +283,10 @@ const routes = {
     const today = Object.values(db().intros).filter((i) => i.from === m.id && store.now() - i.at < DAY).length;
     if (today >= INTROS_PER_DAY) return send(res, 429, { error: "limit" });
     const id = store.id(8);
-    db().intros[id] = { id, from: m.id, to: to.id, message: msg, about, status: "pending", at: store.now() };
+    db().intros[id] = { id, from: m.id, to: to.id, message: msg, about, format, status: "pending", at: store.now() };
     store.save();
-    if (!to.demo) mail.send(to.email, `${(m.name || "alguien").split(" ")[0]} quiere conocerte en socio.`,
-      mail.layout(`${esc((m.name || "alguien").split(" ")[0])} quiere conocerte`, (msg ? `"${esc(msg)}"<br><br>` : "") + "entra para ver su perfil y decidir si conectáis.", baseUrl(req) + "/red.html#gustas", "ver solicitud"));
+    if (!to.demo) mail.send(to.email, `${(m.name || "alguien").split(" ")[0]} te invita a ${({ cafe: "un café", llamada: "una llamada", comida: "comer" })[format]}`,
+      mail.layout(`${esc((m.name || "alguien").split(" ")[0])} te invita a ${({ cafe: "un café", llamada: "una llamada", comida: "comer" })[format]}`, (msg ? `"${esc(msg)}"<br><br>` : "") + "entra para ver su perfil y decidir si conectáis.", baseUrl(req) + "/red.html#invitaciones", "ver invitación"));
     send(res, 200, { ok: true });
   },
 
@@ -269,8 +297,8 @@ const routes = {
     i.status = b.accept ? "accepted" : "declined"; i.respondedAt = store.now();
     store.save();
     const from = db().members[i.from];
-    if (b.accept && from && !from.demo) mail.send(from.email, `${(m.name || "").split(" ")[0]} ha aceptado tu presentación`,
-      mail.layout("presentación aceptada", `${esc((m.name || "").split(" ")[0])} ha aceptado. ya podéis ver vuestros datos de contacto.`, baseUrl(req) + "/red.html#conexiones", "ver contacto"));
+    if (b.accept && from && !from.demo) mail.send(from.email, `${(m.name || "").split(" ")[0]} ha aceptado tu invitación`,
+      mail.layout("invitación aceptada", `${esc((m.name || "").split(" ")[0])} ha aceptado. su tarjeta ya está en tu tarjetero, con su contacto por detrás.`, baseUrl(req) + "/red.html#tarjetero", "abrir tarjetero"));
     send(res, 200, { ok: true });
   },
 
@@ -280,7 +308,7 @@ const routes = {
     for (const i of connectionsOf(m.id).sort((a, b) => b.at - a.at)) {
       const otherId = i.from === m.id ? i.to : i.from, o = D.members[otherId];
       if (!o || blocked(m.id, o.id)) continue;
-      const row = { id: i.id, message: i.message, about: aboutOf(i, i.from === m.id ? o : m), status: i.status, at: i.at, seen: i.to === m.id ? true : !!i.seenByFrom, person: Object.assign(M.publicView(o), M.score(m, o)) };
+      const row = { id: i.id, message: i.message, format: i.format || "cafe", reply: i.reply || "", mine: i.from === m.id, about: aboutOf(i, i.from === m.id ? o : m), status: i.status, at: i.at, seen: i.to === m.id ? true : !!i.seenByFrom, person: Object.assign(M.publicView(o), M.score(m, o)) };
       if (i.status === "accepted") out.connections.push(Object.assign(row, { contact: M.contactView(o), isNew: i.from === m.id ? !i.seenByFrom : !i.seenByTo }));
       else if (i.to === m.id && i.status === "pending") out.incoming.push(row);
       else if (i.from === m.id) out.outgoing.push(row);

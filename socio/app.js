@@ -84,115 +84,8 @@
     return qi >= 0 && p != null ? Q[qi].options[p][1] : null;
   }
 
-  // ---------------- arte en puntos (semitono) ----------------
-  var W = 320, H = 240;
-  function circ(cx, cy, r) { return function (x, y) { return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r; }; }
-  function rect(x0, y0, w, h) { return function (x, y) { return x >= x0 && x <= x0 + w && y >= y0 && y <= y0 + h; }; }
-  function poly(pts) {
-    return function (x, y) {
-      var inside = false;
-      for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        var xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
-        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-      }
-      return inside;
-    };
-  }
-  // colores del arte: claro (páginas) u oscuro (stories y tarjeta para compartir)
-  var GOLD = [0, 0, 0], INK = [0, 0, 0], TERRA = [0, 0, 0];
-  var PALETTES = {
-    light: { ink: [24, 22, 20], gold: [214, 95, 58], terra: [24, 22, 20] },
-    dark: { ink: [250, 247, 242], gold: [240, 128, 92], terra: [250, 247, 242] }
-  };
-  function setPal(name) {
-    var P = PALETTES[name];
-    for (var i = 0; i < 3; i++) { INK[i] = P.ink[i]; GOLD[i] = P.gold[i]; TERRA[i] = P.terra[i]; }
-  }
-  setPal("light");
-  function dot(ctx, x, y, r, c, a) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")"; ctx.fill(); }
-  function halftone(ctx, shapes, t) {
-    for (var y = 3; y < H; y += 5) {
-      var off = (Math.round(y / 5) % 2) ? 2.5 : 0;
-      for (var x = 3 + off; x < W; x += 5) {
-        var hit = null;
-        for (var k = 0; k < shapes.length; k++) if (shapes[k].f(x, y)) hit = shapes[k];
-        if (!hit) continue;
-        var tone = hit.tone * (0.88 + 0.12 * Math.sin(2 * t + 0.15 * x + 0.11 * y));
-        dot(ctx, x, y, 0.7 + 1.5 * tone, hit.c || INK, 0.18 + 0.82 * tone);
-      }
-    }
-  }
-  function ground(ctx) { for (var x = 14; x < 310; x += 7) dot(ctx, x, 222, 1, INK, 0.2); }
-  function stars(ctx, t, n) { for (var i = 0; i < n; i++) dot(ctx, 20 + (i * 53) % 280, 14 + (i * 31) % 80, 1.2, GOLD, 0.25 + 0.3 * Math.sin(1.5 * t + i * 2)); }
-
-  var EMBLEMS = {
-    moon: function (ctx, t) {
-      var a = circ(150, 112, 70), b = circ(182 + 3 * Math.sin(t * 0.6), 96, 60);
-      halftone(ctx, [
-        { f: circ(150, 112, 86), tone: 0.1 + 0.04 * Math.sin(t * 1.5) },
-        { f: function (x, y) { return a(x, y) && !b(x, y); }, tone: 1, c: GOLD },
-        { f: rect(232, 150, 30, 72), tone: 0.45 }, { f: rect(238, 160, 6, 8), tone: 0.95, c: GOLD }
-      ], t);
-      stars(ctx, t, 9); ground(ctx);
-    },
-    table: function (ctx, t) {
-      var sh = [{ f: function (x, y) { return ((x - 160) * (x - 160)) / (110 * 110) + ((y - 128) * (y - 128)) / (34 * 34) <= 1; }, tone: 0.55 }];
-      var n = 8, act = (t * 1.3) % n;
-      for (var i = 0; i < n; i++) {
-        var ang = i / n * 6.283 + 0.2;
-        var px = 160 + 136 * Math.cos(ang), py = 128 + 64 * Math.sin(ang);
-        var glow = Math.max(0, 1 - Math.min(Math.abs(i - act), n - Math.abs(i - act)) / 1.5);
-        sh.push({ f: circ(px, py, 13 + 4 * glow), tone: 0.45 + 0.55 * glow, c: glow > 0.4 ? GOLD : INK });
-      }
-      sh.push({ f: circ(160, 128, 9), tone: 1, c: TERRA });
-      halftone(ctx, sh, t);
-      for (var j = 0; j < 6; j++) dot(ctx, 108 + j * 21, 126 + 3 * Math.sin(t * 2 + j), 2.2, GOLD, 0.7);
-      ground(ctx);
-    },
-    columns: function (ctx, t) {
-      var sh = [{ f: poly([[72, 78], [160, 30], [248, 78]]), tone: 0.75 }, { f: rect(68, 78, 184, 10), tone: 0.6 }, { f: rect(60, 206, 200, 12), tone: 0.6 }];
-      for (var i = 0; i < 4; i++) {
-        var grow = reduce ? 1 : Math.min(1, Math.max(0, ((t * 0.5) % 4) - i * 0.4 + 0.6));
-        var h = 116 * grow;
-        sh.push({ f: rect(86 + i * 42, 206 - h, 22, h), tone: 0.5 + 0.1 * i });
-      }
-      sh.push({ f: circ(160, 60, 8), tone: 1, c: GOLD });
-      halftone(ctx, sh, t); ground(ctx);
-    },
-    sun: function (ctx, t) {
-      var sh = [
-        { f: function (x, y) { var d = Math.hypot(x - 160, y - 190); return y < 190 && d > 74 && d < 140 && Math.cos(10 * (Math.atan2(y - 190, x - 160) + 0.25 * t)) > 0.72; }, tone: 0.7, c: GOLD },
-        { f: function (x, y) { return y < 190 && Math.hypot(x - 160, y - 190) < 62 + 2 * Math.sin(t * 2); }, tone: 1, c: GOLD },
-        { f: rect(10, 190, 300, 34), tone: 0.32 },
-        { f: rect(40, 200, 240, 4), tone: 0.6, c: TERRA }
-      ];
-      halftone(ctx, sh, t); stars(ctx, t, 5);
-    },
-    peak: function (ctx, t) {
-      var sh = [
-        { f: poly([[20, 218], [160, 52], [300, 218]]), tone: 0.35 },
-        { f: poly([[160, 52], [214, 218], [116, 218]]), tone: 0.22 },
-        { f: poly([[160, 52], [184, 82], [168, 78], [160, 92], [148, 80], [136, 84]]), tone: 0.95 },
-        { f: rect(159, 22, 3, 32), tone: 0.8 },
-        { f: poly([[162, 22], [190, 28 + 4 * Math.sin(4 * t)], [162, 36]]), tone: 1, c: TERRA }
-      ];
-      var p = reduce ? 0.7 : (t * 0.12) % 1, cx = 40 + 118 * p, cy = 210 - 150 * p;
-      sh.push({ f: circ(cx, cy, 7), tone: 1, c: GOLD });
-      halftone(ctx, sh, t); stars(ctx, t, 6); ground(ctx);
-    },
-    diamond: function (ctx, t) {
-      var s = 0.8 + 0.2 * Math.cos(t * 0.8), cx = 160, cy = 118;
-      var top = [[cx - 70 * s, cy - 30], [cx - 40 * s, cy - 58], [cx + 40 * s, cy - 58], [cx + 70 * s, cy - 30]];
-      var sh = [
-        { f: circ(cx, cy, 104), tone: 0.08 },
-        { f: function (x, y) { var d = Math.hypot(x - cx, y - cy); return d > 92 && d < 100 && Math.cos(7 * (Math.atan2(y - cy, x - cx) - 0.6 * t)) > 0.3; }, tone: 0.9, c: GOLD },
-        { f: poly(top), tone: 0.85, c: GOLD },
-        { f: poly([[cx - 70 * s, cy - 30], [cx + 70 * s, cy - 30], [cx, cy + 74]]), tone: 1, c: GOLD },
-        { f: poly([[cx - 14 * s, cy - 30], [cx + 14 * s, cy - 30], [cx, cy + 74]]), tone: 0.45 }
-      ];
-      halftone(ctx, sh, t); stars(ctx, t, 12);
-    }
-  };
+  // ---------------- arte (art.js) ----------------
+  var A = window.SocioArt, W = A.W, H = A.H, poly = A.poly, dot = A.dot, EMBLEMS = A.EMBLEMS, GOLD = A.GOLD, INK = A.INK, TERRA = A.TERRA, setPal = A.setPal;
 
   function artCanvas(type, cls) {
     return '<canvas class="' + (cls || "art") + '" data-art="' + esc(type) + '" width="640" height="480" aria-hidden="true"></canvas>';
@@ -201,8 +94,8 @@
     app.querySelectorAll("canvas[data-art]").forEach(function (cv) {
       var ctx = cv.getContext("2d"), dpr = Math.min(window.devicePixelRatio || 1, 2);
       cv.width = W * dpr; cv.height = H * dpr;
-      var draw = EMBLEMS[TYPES[cv.dataset.art].emblem], pal = cv.closest(".st") ? "dark" : "light";
-      loop(function (t) { setPal(pal); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); draw(ctx, t); });
+      var type = cv.dataset.art, draw = EMBLEMS[TYPES[type].emblem], pal = cv.closest(".st") ? "dark" : "light";
+      loop(function (t) { setPal(pal, type); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); draw(ctx, t); });
     });
   }
   function loop(fn) {
@@ -243,17 +136,17 @@
     loop(function (t) {
       setPal(pal);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, CW, CH);
-      ctx.strokeStyle = pal === "dark" ? "rgba(250,247,242,.2)" : "rgba(24,22,20,.15)"; ctx.lineWidth = 1; ctx.strokeRect(ix + 0.5, iy + 0.5, iw, ih);
+      ctx.strokeStyle = pal === "dark" ? "rgba(255,255,255,.3)" : "rgba(35,70,200,.2)"; ctx.lineWidth = 1; ctx.strokeRect(ix + 0.5, iy + 0.5, iw, ih);
       land.forEach(function (p) { dot(ctx, p[0], p[1], 1.5, INK, 0.16 + 0.04 * Math.sin(t + p[0] * 0.05)); });
       pts.forEach(function (p, i) {
         var big = p.n > 0, r = big ? 3 + Math.min(6, Math.sqrt(p.n)) : 1.8;
         var pulse = (Math.sin(t * 2 + i) + 1) / 2;
-        if (big) { var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3); g.addColorStop(0, "rgba(214,95,58,.45)"); g.addColorStop(1, "rgba(214,95,58,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 3, 0, 7); ctx.fill(); }
+        if (big) { var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3); g.addColorStop(0, "rgba(224,68,42,.4)"); g.addColorStop(1, "rgba(224,68,42,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 3, 0, 7); ctx.fill(); }
         dot(ctx, p.x, p.y, r, GOLD, big ? 0.95 : 0.35 + 0.35 * pulse);
       });
       if (me) {
         var ph = (t % 1.6) / 1.6;
-        ctx.beginPath(); ctx.arc(me.x, me.y, 5 + 16 * ph, 0, 7); ctx.strokeStyle = "rgba(24,22,20," + (1 - ph) + ")"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.beginPath(); ctx.arc(me.x, me.y, 5 + 16 * ph, 0, 7); ctx.strokeStyle = pal === "dark" ? "rgba(255,255,255," + (1 - ph) + ")" : "rgba(224,68,42," + (1 - ph) + ")"; ctx.lineWidth = 2; ctx.stroke();
         dot(ctx, me.x, me.y, 5, TERRA, 1);
       }
     });
@@ -472,7 +365,7 @@
       function show() {
         stopAll(); clearTimeout(timer);
         S.i = idx; save();
-        app.innerHTML = '<div class="st" role="region" aria-label="tu resultado">' +
+        app.innerHTML = '<div class="st" role="region" aria-label="tu resultado" style="background:' + A.INKS[S.type] + '">' +
           '<div class="st-bars">' + slides.map(function (_, k) { return '<i class="' + (k < idx || (k === idx && slides[k] === "end") ? "done" : k === idx ? "on" : "") + '"><b></b></i>'; }).join("") + "</div>" +
           '<div class="st-brand">socio.</div><button class="st-skip" id="sk">' + U.skip + "</button>" +
           '<div class="st-tap l" id="tl"></div><div class="st-tap r" id="tr"></div>' + slide(slides[idx]) + "</div>";
@@ -583,11 +476,11 @@
   function makeCard() {
     var T = TYPES[S.type], cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1920;
     var c = cv.getContext("2d");
-    var g = c.createLinearGradient(0, 0, 0, 1920); g.addColorStop(0, "#1c1a18"); g.addColorStop(1, "#111010"); c.fillStyle = g; c.fillRect(0, 0, 1080, 1920);
-    var r = c.createRadialGradient(540, 760, 40, 540, 760, 720); r.addColorStop(0, "rgba(214,95,58,.28)"); r.addColorStop(1, "rgba(214,95,58,0)"); c.fillStyle = r; c.fillRect(0, 0, 1080, 1920);
+    c.fillStyle = A.INKS[S.type]; c.fillRect(0, 0, 1080, 1920);
+    c.strokeStyle = "rgba(255,255,255,.35)"; c.lineWidth = 3; c.strokeRect(48, 48, 984, 1824);
     c.textAlign = "center";
-    c.fillStyle = "#f3eadc"; c.font = "800 84px Newsreader, Georgia, serif"; c.fillText("socio.", 540, 170);
-    c.fillStyle = "#f0805c"; c.font = "700 34px 'DM Sans', system-ui, sans-serif"; c.fillText(U.cardEyebrow, 540, 260);
+    c.fillStyle = "#ffffff"; c.font = "400 92px Gloock, Georgia, serif"; c.fillText("socio.", 540, 180);
+    c.fillStyle = "rgba(255,255,255,.75)"; c.font = "500 34px 'Hanken Grotesk', system-ui, sans-serif"; c.fillText(U.cardEyebrow, 540, 260);
     var art = document.createElement("canvas"); art.width = W * 3; art.height = H * 3;
     var ac = art.getContext("2d"); ac.setTransform(3, 0, 0, 3, 0, 0); setPal("dark"); EMBLEMS[T.emblem](ac, 3.4); setPal("light");
     c.drawImage(art, 60, 320, 960, 720);
@@ -599,11 +492,11 @@
       lines.forEach(function (l, i) { c.fillText(l, 540, y + i * size * (lh || 1.3)); });
       return y + lines.length * size * (lh || 1.3);
     }
-    var y = wrap(T.name + ".", 128, 1210, "#f3eadc", "800", "Newsreader, Georgia, serif", 1.05);
-    y = wrap(T.tag, 48, y + 30, "#e3d7c5", "italic 600", "Newsreader, Georgia, serif");
-    wrap(T.glaze, 36, y + 34, "rgba(227,215,197,.75)", "400", "'DM Sans', system-ui, sans-serif", 1.4);
-    if (CFG.handle) { c.fillStyle = "rgba(243,234,220,.55)"; c.font = "600 34px 'DM Sans', sans-serif"; c.fillText("@" + CFG.handle, 540, 1090); }
-    c.fillStyle = "rgba(243,234,220,.55)"; c.font = "600 34px 'DM Sans', sans-serif"; c.fillText(U.cardFind + " " + SITE, 540, 1840);
+    var y = wrap(T.name + ".", 132, 1210, "#ffffff", "400", "Gloock, Georgia, serif", 1.05);
+    y = wrap(T.tag, 46, y + 30, "#ffffff", "500", "'Hanken Grotesk', system-ui, sans-serif");
+    wrap(T.glaze, 36, y + 34, "rgba(255,255,255,.75)", "400", "'Hanken Grotesk', system-ui, sans-serif", 1.4);
+    if (CFG.handle) { c.fillStyle = "rgba(255,255,255,.7)"; c.font = "600 34px 'Hanken Grotesk', sans-serif"; c.fillText("@" + CFG.handle, 540, 1090); }
+    c.fillStyle = "rgba(255,255,255,.7)"; c.font = "600 34px 'Hanken Grotesk', sans-serif"; c.fillText(U.cardFind + " " + SITE, 540, 1840);
     return new Promise(function (res, rej) { cv.toBlob(function (b) { b ? res(b) : rej(new Error("png")); }, "image/png"); });
   }
   function shareCard() {
