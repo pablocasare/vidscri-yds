@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#140f0d">
+<title>socio. ¿qué tipo de emprendedor eres?</title>
+<meta name="description" content="diez preguntas rápidas. descubre qué tipo de emprendedor eres y qué necesitas para sacar lo mejor de ti.">
+<meta property="og:title" content="¿qué tipo de emprendedor eres?">
+<meta property="og:description" content="diez preguntas rápidas. descubre tu tipo y a tu socio ideal.">
+<meta name="twitter:card" content="summary">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,800;1,9..144,600&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script>
+  /* Configuración. Cambia esto antes de lanzar. */
+  window.SOCIO_CONFIG = {
+    api: "/api",            // servidor de server.js. Pon "" para modo sin servidor (solo guarda en el navegador)
+    siteUrl: "",            // p. ej. "socio.club" — sale en la tarjeta para compartir. Vacío = dominio actual
+    handle: "",             // tu @ de instagram, sin la @
+    joinUrl: "",            // a dónde lleva "crear mi perfil gratis". Vacío = solo envía el email al servidor
+    signinUrl: "#"
+  };
+</script>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div id="iab"></div>
+<div id="app"></div>
+<script src="locales/es.js"></script>
+<script>
+  /* ?pais=mx carga locales/mx.js en vez de España */
+  (function () {
+    var p = new URLSearchParams(location.search).get("pais");
+    if (p && /^[a-z]{2}$/.test(p) && p !== "es") document.write('<script src="locales/' + p + '.js"><\/script>');
+  })();
+</script>
+<script src="app.js"></script>
+</body>
+</html>

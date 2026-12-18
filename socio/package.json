@@ -1,0 +1,8 @@
+{
+  "name": "socio-quiz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "quiz ¿qué tipo de emprendedor eres? para captar miembros",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
