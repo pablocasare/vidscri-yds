@@ -248,7 +248,7 @@
     renderEdit(first);
   }
   function previewCard() {
-    var pub = Object.assign({}, ME.public, { name: (draft.name || "").split(" ")[0], city: draft.city, photos: draft.photos.map(function (f) { return "/foto/" + f; }) });
+    var pub = Object.assign({}, ME.public, { name: (draft.name || "").split(" ")[0], city: draft.city, photos: draft.photos.map(function (f) { return /^data:image\//.test(f) ? f : "/foto/" + f; }) });
     var box = $("#pv"); if (!box) return;
     stops.forEach(function (s) { s(); }); stops = [];
     box.innerHTML = bcard(pub);

@@ -52,6 +52,10 @@ node seed.js --borrar     # removes them
 ```
 Don't launch with example members visible: people would be requesting intros to profiles that don't exist.
 
+## Demo without a server
+
+`node demo/build.js` builds a static demo into `demo/dist/`. It uses the same pages, but `demo/demo.js` replaces `/api/*` with a fake server that runs in the browser. It has 40 example profiles (tagged "ejemplo"), two of them invite you when you join, and anyone you invite accepts after a few seconds. No emails are sent and nothing leaves the browser. Upload `demo/dist/` to any static host to show the idea before you launch.
+
 ## The 6 types
 
 | key | name | pairs with |

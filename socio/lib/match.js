@@ -1,19 +1,20 @@
 /* Cálculo de matches entre miembros. Lee los mismos archivos de locales/
    que usa el quiz, así que tipos, ciudades y sectores están en un solo sitio. */
+(function (root) {
 "use strict";
-const fs = require("fs");
-const path = require("path");
-const vm = require("vm");
-
+// en Node lee locales/*.js; en el navegador (la demo) usa el locale ya cargado
 const LOCALES = {};
-const dir = path.join(__dirname, "..", "locales");
-for (const f of fs.readdirSync(dir)) {
-  if (!f.endsWith(".js")) continue;
-  const sandbox = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(dir, f), "utf8"), sandbox);
-  const L = sandbox.window.SOCIO_LOCALE;
-  if (L) LOCALES[L.country] = L;
-}
+if (typeof module !== "undefined" && module.exports) {
+  const fs = require("fs"), path = require("path"), vm = require("vm");
+  const dir = path.join(__dirname, "..", "locales");
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith(".js")) continue;
+    const sandbox = { window: {} };
+    vm.runInNewContext(fs.readFileSync(path.join(dir, f), "utf8"), sandbox);
+    const L = sandbox.window.SOCIO_LOCALE;
+    if (L) LOCALES[L.country] = L;
+  }
+} else if (root.SOCIO_LOCALE) LOCALES[root.SOCIO_LOCALE.country] = root.SOCIO_LOCALE;
 const loc = (pais) => LOCALES[pais] || LOCALES.es;
 
 // índice de la pregunta con esa clave (industry, revenue, years)
@@ -94,6 +95,9 @@ function score(A, B) {
   return { score: Math.min(99, Math.round(s)), why };
 }
 
+// las fotos se guardan como nombre de archivo; la demo las guarda como data URL
+function fotoUrl(f) { return /^data:image\//.test(f) ? f : "/foto/" + f; }
+
 function publicView(m) {
   const L = loc(m.pais);
   return {
@@ -101,7 +105,7 @@ function publicView(m) {
     typeName: L.types[m.type] ? L.types[m.type].name : "",
     industry: label(m.pais, "industry", m.industry), years: label(m.pais, "years", m.years),
     bio: m.bio || "", lookingFor: (m.lookingFor || []).map((k) => (L.goals.find((g) => g.key === k) || {}).label).filter(Boolean),
-    photos: (m.photos || []).map((f) => "/foto/" + f),
+    photos: (m.photos || []).map(fotoUrl),
     prompts: (m.prompts || []).filter((p) => L.prompts[p.q] && p.a).map((p) => ({ q: L.prompts[p.q], a: p.a })),
     demo: !!m.demo
   };
@@ -110,4 +114,6 @@ function contactView(m) {
   return { email: m.email, whatsapp: m.whatsapp || "", instagram: m.instagram || "", linkedin: m.linkedin || "" };
 }
 
-module.exports = { LOCALES, loc, profileFromPicks, score, publicView, contactView, label };
+const api = { LOCALES, loc, profileFromPicks, score, publicView, contactView, label, fotoUrl };
+if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SocioMatch = api;
+})(typeof window !== "undefined" ? window : globalThis);
