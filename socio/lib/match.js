@@ -2,9 +2,11 @@
    que usa el quiz, así que tipos, ciudades y sectores están en un solo sitio. */
 (function (root) {
 "use strict";
-// en Node lee locales/*.js; en el navegador (la demo) usa el locale ya cargado
+// en Node lee locales/*.js; en el navegador (la demo) usa el locale ya cargado;
+// en la función de Netlify, los que deja en globalThis netlify/functions/locales.gen.cjs
 const LOCALES = {};
-if (typeof module !== "undefined" && module.exports) {
+if (root.SOCIO_LOCALES) Object.assign(LOCALES, root.SOCIO_LOCALES); // función de Netlify: netlify/build.js los genera
+else if (typeof module !== "undefined" && module.exports) {
   const fs = require("fs"), path = require("path"), vm = require("vm");
   const dir = path.join(__dirname, "..", "locales");
   for (const f of fs.readdirSync(dir)) {

@@ -1,0 +1,31 @@
+# socio. en Netlify
+# - páginas públicas: dist/ (las genera netlify/build.js)
+# - /api/* y /foto/*: netlify/functions/api.mjs (su ruta está en su export config)
+# - datos y fotos: Netlify Blobs (no hay que configurar nada)
+[build]
+  command = "node netlify/build.js"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "SAMEORIGIN"
+
+[[redirects]]
+  from = "/red"
+  to = "/red.html"
+  status = 301
+
+[[redirects]]
+  from = "/tipo"
+  to = "/"
+  status = 301

@@ -1,2 +1,6 @@
 data/
 demo/dist/
+node_modules/
+dist/
+netlify/functions/locales.gen.cjs
+.netlify/

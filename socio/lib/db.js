@@ -1,14 +1,13 @@
-/* Base de datos en un archivo JSON. Suficiente para los primeros miles de
-   miembros; cuando crezca, cambia este módulo por Postgres/Supabase. */
+/* Datos en un archivo JSON (para server.js). Suficiente para los primeros miles
+   de miembros; en Netlify se usa Netlify Blobs (netlify/functions/api.mjs). */
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
+const { empty } = require("./app");
 
 const DATA = process.env.SOCIO_DATA ? path.resolve(process.env.SOCIO_DATA) : path.join(__dirname, "..", "data");
 const FILE = path.join(DATA, "db.json");
 
-const empty = () => ({ members: {}, byEmail: {}, tokens: {}, sessions: {}, intros: {}, blocks: [], passes: {} });
 let db = empty();
 try { db = Object.assign(empty(), JSON.parse(fs.readFileSync(FILE, "utf8"))); } catch (e) {}
 
@@ -27,6 +26,7 @@ function flush() {
 process.on("SIGINT", () => { flush(); process.exit(0); });
 process.on("SIGTERM", () => { flush(); process.exit(0); });
 
+const crypto = require("crypto");
 const id = (n = 12) => crypto.randomBytes(n).toString("hex");
 const now = () => Date.now();
 

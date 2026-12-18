@@ -9,6 +9,18 @@ cd socio
 node server.js        # http://localhost:3000   (Node 18+, no npm install needed)
 ```
 
+## Deploy on Netlify (the launch setup)
+
+The full app runs on Netlify without a server. `netlify/functions/api.mjs` answers `/api/*` and `/foto/*`, and Netlify Blobs stores members, sessions, invitations, photos and a backup of every sign-up. Data survives every deploy. Step by step instructions, environment variables, credit estimates and the domain setup are in **[DESPLIEGUE-NETLIFY.md](DESPLIEGUE-NETLIFY.md)**:
+
+```bash
+npm install
+npx netlify-cli link --id <site id>
+npx netlify-cli deploy --build --prod
+```
+
+The routes live in `lib/app.js`, which `server.js` (local, JSON file) and the Netlify function share, so both behave the same.
+
 ## The funnel
 
 1. **Intro**: a dot map of Spain (cities light up with real member counts once you have them), a hook headline and a "descubrir mi tipo" button.
@@ -42,7 +54,7 @@ The idea: every morning you get a seat at a table with a few entrepreneurs picke
 Matching rules live in `lib/match.js`, data in `data/db.json` and photos in `data/photos/` (set `SOCIO_DATA=/path` to keep them elsewhere, e.g. a mounted disk) (a JSON file; move to Postgres/Supabase once you're past a few thousand members).
 
 ### Email
-Set `RESEND_API_KEY` (resend.com, free tier is fine) and `MAIL_FROM`, plus `BASE_URL=https://yourdomain`. Without a key the server runs in dev mode: nothing is emailed and the login link appears on screen instead, which is fine for testing but not for launch.
+Set `RESEND_API_KEY` (resend.com, free tier is fine) and `MAIL_FROM` (a sender on a domain verified in Resend), plus `BASE_URL=https://yourdomain`. Without them nothing is emailed and the page says "no se pudo enviar el email". If sending fails, the page says so too. The login link is shown on screen **only** for local testing: `server.js` without `BASE_URL`, opened as localhost from the same machine. On Netlify it is never returned, because anyone could otherwise log into someone else's account.
 
 ### Testing with example members
 ```bash
@@ -79,7 +91,7 @@ The type with the most votes across the 8 personality questions wins. You get **
 
 ## Data
 
-- Every quiz result is appended to `data/leads.jsonl` and creates a member in `data/db.json`. Export members as CSV with `ADMIN_KEY=secret node server.js`, then open `/api/leads.csv?key=secret`.
+- Locally, every quiz result is appended to `data/leads.jsonl` and creates a member in `data/db.json`. On Netlify it goes to Blobs (see DESPLIEGUE-NETLIFY.md). Export members as CSV by setting `ADMIN_KEY`, then opening `/api/leads.csv?key=...`.
 - Every counter in the app ("X personas ya lo han hecho", "% of founders are…", city counts) comes **only** from real data and stays hidden until there's enough of it (20 starts, 25 members, 50 completed quizzes). Nothing is faked.
 - With `api: ""` the app runs as static files (Netlify/Vercel/GitHub Pages) and keeps leads only in the visitor's browser. Use the server, or swap in your own endpoint, for real use.
 

@@ -304,7 +304,9 @@
           type: S.type, picks: S.picks, deep: S.deep,
           industry: answerOf("industry"), revenue: answerOf("revenue"), years: answerOf("years")
         };
-        api("/lead", lead).then(function (j) { if (j.stats) stats = j.stats; })
+        // un reintento si falla (p. ej. un pico de tráfico) antes de darlo por perdido
+        api("/lead", lead).catch(function () { return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return api("/lead", lead); }); })
+          .then(function (j) { if (j.stats) stats = j.stats; })
           .catch(function () { try { var a = JSON.parse(localStorage.getItem("socio_leads") || "[]"); a.push(lead); localStorage.setItem("socio_leads", JSON.stringify(a)); } catch (e) {} })
           .then(function () { track("lead", { type: S.type }); go("story", 0); });
       });
@@ -332,7 +334,7 @@
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return (err.textContent = U.errEmail);
         if (!$("#c").checked) return (err.textContent = U.errConsent);
         var lead = { name: name, email: email, consent: true, city: S.city, src: src, pais: L.country, type: null, skipped: true };
-        api("/lead", lead).catch(function () {}).then(function () {
+        api("/lead", lead).catch(function () { return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return api("/lead", lead); }); }).catch(function () {}).then(function () {
           track("lead", { skipped: true });
           if (CFG.joinUrl) return void (location.href = joinLink());
           joinNetwork(email, app.querySelector("main"));
