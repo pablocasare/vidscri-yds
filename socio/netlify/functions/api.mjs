@@ -4,7 +4,8 @@
    "socio-registros" solo guarda una copia de un registro del test cuando NO se pudo
    guardar en "db" tras todos los reintentos (para no perderlo). La clave empieza por
    el sha256 del email, así se borran todas las copias de esa persona cuando:
-     - borra su cuenta, o
+     - borra su cuenta (ANTES de guardar el borrado: si fallan, no se borra nada y
+       la respuesta es un error, para que pueda reintentarlo con su sesión), o
      - su registro se guarda bien más tarde (la copia ya sobra).
    Las copias pendientes salen en /api/leads.csv con verified = "pendiente".
    Los almacenes de getStore() son del sitio, no de cada despliegue: sobreviven a
@@ -58,16 +59,21 @@ export default async (request, context) => {
     if (!leadRow) return;
     await registros.setJSON(prefix(leadRow.email) + leadRow.at + "-" + Math.random().toString(36).slice(2, 10), leadRow).catch((e) => console.error(e));
   };
+  // borra todas las copias de esas personas; devuelve false si alguna no se pudo borrar
   const forgetAll = async (emails) => {
+    let all = true;
     for (const email of emails) {
-      for (let i = 0; i < 2; i++) {
+      let done = false;
+      for (let i = 0; i < 2 && !done; i++) {
         try {
           const { blobs } = await registros.list({ prefix: prefix(email) });
           await Promise.all(blobs.map((b) => registros.delete(b.key)));
-          break;
+          done = true;
         } catch (e) { console.error("no se pudieron borrar las copias de seguridad", e); }
       }
+      all = all && done;
     }
+    return all;
   };
   const pendingLeads = async () => {
     const { blobs } = await registros.list();
@@ -81,9 +87,14 @@ export default async (request, context) => {
     catch (e) { console.error("no se pudieron leer los datos", e); await new Promise((r) => setTimeout(r, 100 * (attempt + 1))); continue; }
     const db = Object.assign(empty(), got ? got.data : {});
     let dirty = false;
-    const after = [], forget = new Set();
+    const after = [], saved = new Set(), erased = new Set();
     let out = await handle(req, { db, dirty: () => { dirty = true; }, after: (fn, must) => after.push([fn, must]), photos,
-      lead: (row) => { leadRow = row; }, forget: (email) => forget.add(email), pendingLeads });
+      lead: (row) => { leadRow = row; }, forget: (email, why) => (why === "borrado" ? erased : saved).add(email), pendingLeads });
+    // borrar una cuenta: primero sus copias de seguridad. Si no se pueden borrar, no se guarda
+    // nada (la cuenta y la sesión siguen igual) y la respuesta lo dice, para poder reintentarlo
+    if (erased.size && !(await forgetAll(erased))) {
+      return Response.json({ error: "no se pudo borrar tu cuenta del todo. inténtalo de nuevo en unos minutos." }, { status: 503, headers: { "cache-control": "no-store" } });
+    }
     if (dirty) {
       let res;
       try {
@@ -93,8 +104,8 @@ export default async (request, context) => {
       } catch (e) { console.error("no se pudieron guardar los datos", e); res = { modified: false }; }
       if (!res.modified) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 80 * (attempt + 1))); continue; }
     }
-    // guardado: las copias de seguridad de quien se ha borrado o ya está guardado sobran
-    await forgetAll(forget);
+    // registro guardado bien: sus copias sobran (si fallara, se borran igualmente al borrar la cuenta)
+    if (saved.size) await forgetAll(saved);
     // emails: después de guardar; si el enlace de acceso no sale, la página lo dice
     out = await finish(out, after);
     const h = new Headers();

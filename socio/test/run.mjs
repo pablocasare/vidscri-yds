@@ -14,7 +14,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "socio-test-"));
 const env = {
   ...process.env, PORT: "3303", BLOBS_PORT: "3393", ATOMIC: "1",
   DIST: path.join(root, "dist"), BLOBS_DIR: path.join(tmp, "blobs"), MAILS: path.join(tmp, "emails.jsonl"),
-  FAILFLAG: path.join(tmp, "falla-el-guardado"), FN: path.join(tmp, "api.mjs"),
+  FAILFLAG: path.join(tmp, "falla-el-guardado"), FAILDELFLAG: path.join(tmp, "falla-el-borrado-de-copias"), FN: path.join(tmp, "api.mjs"),
   RESEND_API_KEY: "re_prueba", MAIL_FROM: "socio. <hola@example.com>", ADMIN_KEY: "clave-de-prueba", BASE: "http://localhost:3303", MODE: "netlify"
 };
 fs.writeFileSync(env.MAILS, "");

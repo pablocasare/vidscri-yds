@@ -2,7 +2,7 @@
 // visibles en leads.csv como "pendiente", y borradas al guardarse bien o al borrar la cuenta.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const B = process.env.BASE, K = process.env.ADMIN_KEY;
-const FLAG = process.env.FAILFLAG, BLOBS = process.env.BLOBS_DIR, MAILS = process.env.MAILS;
+const FLAG = process.env.FAILFLAG, DELFLAG = process.env.FAILDELFLAG, BLOBS = process.env.BLOBS_DIR, MAILS = process.env.MAILS;
 const ok = (c, m) => { if (!c) { console.error('FALLO: ' + m); process.exit(1); } console.log('  ✓ ' + m); };
 const sha = (e) => crypto.createHash('sha256').update(e).digest('hex');
 const files = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? files(path.join(dir, d.name)) : [path.join(dir, d.name)]) : [];
@@ -48,4 +48,21 @@ const csv = async () => (await fetch(B + '/api/leads.csv?key=' + K)).text();
   ok(trace.length === 0, 'en todo Blobs no queda ningún archivo con su email ni con su sha256' + (trace.length ? ': ' + trace.join(', ') : ''));
   ok(!/dani@example\.com/.test(await csv()), 'y no sale en leads.csv');
   ok(/eva@example\.com/.test(await csv()) && /carla@example\.com/.test(await csv()), 'eva y carla siguen guardadas');
+
+  // 5. si no se pueden borrar sus copias, la cuenta NO se borra y la respuesta lo dice; al reintentar, sí
+  fs.writeFileSync(FLAG, '1');
+  ok((await lead('fran@example.com')).status === 503 && backupsOf('fran@example.com').length === 1, 'fran: el guardado falla y queda 1 copia');
+  fs.unlinkSync(FLAG);
+  await fetch(B + '/api/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'fran@example.com', pais: 'es' }) });
+  const fm = fs.readFileSync(MAILS, 'utf8').trim().split('\n').map(JSON.parse).reverse().find((m) => m.to[0] === 'fran@example.com');
+  const fc = (await fetch(/href="([^"]+\/api\/auth\?t=[a-f0-9]+)"/.exec(fm.html)[1], { redirect: 'manual' })).headers.get('set-cookie').split(';')[0];
+  fs.writeFileSync(DELFLAG, '1');
+  const d1 = await fetch(B + '/api/me', { method: 'DELETE', headers: { cookie: fc } });
+  const d1b = await d1.json();
+  ok(d1.status === 503 && /no se pudo borrar/.test(d1b.error), 'si borrar sus copias falla: error ' + d1.status + ' "' + d1b.error + '"');
+  ok((await fetch(B + '/api/me', { headers: { cookie: fc } })).status === 200, 'su cuenta y su sesión siguen intactas (puede reintentarlo)');
+  ok(backupsOf('fran@example.com').length === 1 && /fran@example\.com/.test(await csv()), 'su copia y su registro siguen ahí, nada a medias');
+  fs.unlinkSync(DELFLAG);
+  ok((await fetch(B + '/api/me', { method: 'DELETE', headers: { cookie: fc } })).status === 200, 'al reintentar, el borrado funciona');
+  ok(backupsOf('fran@example.com').length === 0 && anyTrace('fran@example.com').length === 0 && !/fran@example\.com/.test(await csv()), 'y no queda nada de fran: ni copias, ni datos, ni en leads.csv');
 })().catch((e) => { console.error(e); process.exit(1); });

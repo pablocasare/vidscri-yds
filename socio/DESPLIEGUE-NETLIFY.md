@@ -119,7 +119,7 @@ Conclusión: para un lanzamiento pequeño o mediano, el plan gratuito basta. Si 
 - **Cómo se recupera**: aparece en `/api/leads.csv?key=...` al final, con la columna `verified` = `pendiente`. Puedes escribir a esa persona para que vuelva a hacer el test.
 - **Cuándo se borra sola**:
   1. cuando esa persona vuelve a hacer el test y esta vez se guarda bien, porque la copia ya sobra;
-  2. cuando borra su cuenta desde "mi tarjeta". Se borran todas sus copias, junto con sus datos, sus fotos, sus sesiones y sus invitaciones.
+  2. cuando borra su cuenta desde "mi tarjeta". Se borran todas sus copias, junto con sus datos, sus fotos, sus sesiones y sus invitaciones. Las copias se borran primero: si Netlify no deja borrarlas (tras 2 intentos), no se borra nada más, la cuenta sigue intacta y la página muestra "no se pudo borrar tu cuenta del todo. inténtalo de nuevo en unos minutos." (respuesta 503). Así nunca queda una cuenta borrada a medias con copias sueltas, y la persona puede reintentarlo.
 - **Si alguien con una copia pendiente pide la supresión por email** y nunca llegó a tener cuenta: calcula el prefijo y borra sus claves en Netlify → Blobs → `socio-registros`.
   ```bash
   node -e "console.log(require('crypto').createHash('sha256').update('su@email.com'.toLowerCase()).digest('hex'))"

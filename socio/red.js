@@ -324,7 +324,7 @@
       }).catch(function (e) { err.textContent = e.message; });
     });
     $("#out").onclick = function () { api("/logout", "POST", {}).then(function () { location.href = "./"; }); };
-    $("#del").onclick = function () { confirmSheet(R.delConfirm, function () { api("/me", "DELETE").then(function () { location.href = "./"; }); }); };
+    $("#del").onclick = function () { confirmSheet(R.delConfirm, function () { api("/me", "DELETE").then(function () { location.href = "./"; }).catch(function (e) { toast(e.message); }); }); };
   }
   function editPrompt(i, done) {
     var cur = draft.prompts[i];
