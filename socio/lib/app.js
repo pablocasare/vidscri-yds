@@ -206,7 +206,7 @@ function createApp(opts) {
         const m = need(), mine = connectionsOf(m.id);
         return json(200, {
           id: m.id, name: m.name || "", email: m.email, city: m.city || "", pais: m.pais, type: m.type || null,
-          bio: m.bio, lookingFor: m.lookingFor, whatsapp: m.whatsapp, instagram: m.instagram, linkedin: m.linkedin, visible: m.visible !== false,
+          bio: m.bio, lookingFor: m.lookingFor, interests: m.interests || [], whatsapp: m.whatsapp, instagram: m.instagram, linkedin: m.linkedin, visible: m.visible !== false,
           photos: m.photos || [], prompts: m.prompts || [], public: M.publicView(m),
           pendingIn: mine.filter((i) => i.to === m.id && i.status === "pending").length,
           newConns: mine.filter((i) => i.status === "accepted" && (i.from === m.id ? !i.seenByFrom : !i.seenByTo)).length
@@ -221,6 +221,10 @@ function createApp(opts) {
           whatsapp: str(b.whatsapp, 30).replace(/[^\d+ ]/g, ""), instagram: str(b.instagram, 40).replace(/^@/, "").replace(/[^\w.]/g, ""),
           linkedin: str(b.linkedin, 120), visible: b.visible !== false
         });
+        if (Array.isArray(b.interests)) {
+          const ok = M.interestKeys(L);
+          m.interests = [...new Set(b.interests.filter((k) => ok.includes(k)))].slice(0, 12);
+        }
         if (Array.isArray(b.prompts)) m.prompts = b.prompts.slice(0, 3).map((p) => ({ q: Number.isInteger(p && p.q) && L.prompts[p.q] ? p.q : -1, a: str(p && p.a, 200) })).filter((p) => p.q >= 0 && p.a);
         if (Array.isArray(b.photos)) {
           const keep = b.photos.filter((f) => (m.photos || []).includes(f)).slice(0, 3);

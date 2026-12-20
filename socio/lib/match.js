@@ -92,9 +92,23 @@ function score(A, B) {
   }
   if (fits.length) { s += Math.min(20, 12 + 4 * (fits.length - 1)); why.push(R.goals(fits.slice(0, 2).join(" y "))); }
 
+  const common = commonInterests(A, B);
+  if (common.length) { s += Math.min(12, 4 * common.length); why.push(R.interests(common.slice(0, 3).map((k) => interestLabel(L, k)))); }
+
   if (A.traits && B.traits && A.traits.craft * B.traits.craft < -0.15) { s += 4; why.push(R.craft); }
 
-  return { score: Math.min(99, Math.round(s)), why };
+  return { score: Math.min(99, Math.round(s)), why, common: common.map((k) => interestLabel(L, k)) };
+}
+
+// aficiones: claves válidas, etiquetas y las que comparten dos personas
+function interestKeys(L) { return (L.interests || []).flatMap((g) => g.items.map((it) => it[0])); }
+function interestLabel(L, k) {
+  for (const g of L.interests || []) for (const it of g.items) if (it[0] === k) return it[1];
+  return "";
+}
+function commonInterests(A, B) {
+  const b = new Set(B.interests || []);
+  return (A.interests || []).filter((k) => b.has(k));
 }
 
 // las fotos se guardan como nombre de archivo; la demo las guarda como data URL
@@ -106,7 +120,7 @@ function publicView(m) {
     id: m.id, name: (m.name || "").split(" ")[0], city: m.city, type: m.type,
     typeName: L.types[m.type] ? L.types[m.type].name : "",
     industry: label(m.pais, "industry", m.industry), years: label(m.pais, "years", m.years),
-    bio: m.bio || "", lookingFor: (m.lookingFor || []).map((k) => (L.goals.find((g) => g.key === k) || {}).label).filter(Boolean),
+    bio: m.bio || "", interests: (m.interests || []).map((k) => interestLabel(L, k)).filter(Boolean), lookingFor: (m.lookingFor || []).map((k) => (L.goals.find((g) => g.key === k) || {}).label).filter(Boolean),
     photos: (m.photos || []).map(fotoUrl),
     prompts: (m.prompts || []).filter((p) => L.prompts[p.q] && p.a).map((p) => ({ q: L.prompts[p.q], a: p.a })),
     demo: !!m.demo
@@ -116,6 +130,6 @@ function contactView(m) {
   return { email: m.email, whatsapp: m.whatsapp || "", instagram: m.instagram || "", linkedin: m.linkedin || "" };
 }
 
-const api = { LOCALES, loc, profileFromPicks, score, publicView, contactView, label, fotoUrl };
+const api = { LOCALES, loc, profileFromPicks, score, publicView, contactView, label, fotoUrl, interestKeys };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SocioMatch = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -106,6 +106,35 @@ window.SOCIO_LOCALE = {
     { key: "amigos", label: "amigos que emprenden", match: ["amigos"] }
   ],
 
+  // ---------- red: aficiones (fuera del trabajo) ----------
+  // las claves no cambian entre países; las etiquetas sí. Mínimo 3, máximo 12 por persona.
+  interests: [
+    { title: "deporte que practicas", items: [
+      ["padel", "pádel"], ["futbol", "fútbol"], ["running", "running"], ["gimnasio", "gimnasio"], ["ciclismo", "bici"],
+      ["surf", "surf"], ["nieve", "esquí o snow"], ["golf", "golf"], ["tenis", "tenis"], ["escalada", "escalada"],
+      ["lucha", "boxeo o artes marciales"], ["crossfit", "crossfit"], ["yoga", "yoga"], ["natacion", "natación"],
+      ["triatlon", "triatlón"], ["montana", "montaña"], ["vela", "vela"]
+    ] },
+    { title: "deporte que sigues", items: [
+      ["verfutbol", "fútbol en la tele"], ["f1", "fórmula 1"], ["motogp", "motogp"], ["baloncesto", "baloncesto"], ["vertenis", "tenis en la tele"]
+    ] },
+    { title: "planes", items: [
+      ["vino", "vino"], ["comer", "comer bien"], ["cocinar", "cocinar"], ["viajar", "viajar"], ["conciertos", "conciertos y festivales"],
+      ["cafe", "café de especialidad"], ["cine", "cine"], ["series", "series"], ["leer", "leer"], ["podcasts", "podcasts"],
+      ["arte", "arte y museos"], ["foto", "fotografía"], ["moda", "moda"], ["coches", "coches"], ["motos", "motos"],
+      ["videojuegos", "videojuegos"], ["ajedrez", "ajedrez"], ["perros", "perros"]
+    ] },
+    { title: "hábitos", items: [
+      ["madrugar", "madrugar"], ["frio", "sauna y agua fría"], ["meditar", "meditar"], ["comersano", "comer sano"],
+      ["sinalcohol", "no beber"], ["diario", "escribir un diario"]
+    ] },
+    { title: "temas de los que no te cansas", items: [
+      ["ia", "inteligencia artificial"], ["cripto", "cripto"], ["bolsa", "bolsa"], ["inmobiliario", "inmobiliario"],
+      ["marca", "marca personal"], ["ecommerce", "ecommerce"], ["startups", "startups"], ["marketing", "marketing y redes"],
+      ["ventas", "ventas"], ["diseno", "diseño"], ["programar", "programar"], ["finanzas", "finanzas personales"]
+    ] }
+  ],
+
   // ---------- red: preguntas para el perfil (estilo prompts) ----------
   prompts: [
     "lo que estoy construyendo ahora mismo",
@@ -203,6 +232,12 @@ window.SOCIO_LOCALE = {
     remove: "quitar",
     changeQ: "cambiar pregunta",
     goals: "lo que buscas (hasta 3)",
+    interestsTitle: "fuera del trabajo",
+    interestsHint: "elige al menos 3. cuanto más concretas, mejor gente en tu mesa.",
+    interestsCount: (n) => `${n} de 12`,
+    interestsLabel: "fuera del trabajo",
+    inCommon: (n) => `${n} en común`,
+    errInterests: "elige al menos 3 cosas que te gusten fuera del trabajo.",
     basics: "lo básico",
     contactTitle: "el dorso de tu tarjeta",
     contactHint: "solo lo ve quien acepte tu invitación o a quien tú aceptes.",
@@ -225,6 +260,7 @@ window.SOCIO_LOCALE = {
       industry: (i) => `mismo sector: ${i}`,
       stage: "en una etapa parecida",
       goals: (g) => `buscáis cosas que encajan: ${g}`,
+      interests: (list) => "a los dos os gusta " + (list.length === 1 ? list[0] : list.slice(0, -1).join(", ") + " y " + list[list.length - 1]),
       craft: "uno pone la visión y el otro los sistemas"
     }
   },

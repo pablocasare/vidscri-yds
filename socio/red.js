@@ -115,6 +115,13 @@
     if (p.why && p.why.length) out += '<div class="placecard"><h3>' + R.seatedBecause + "</h3><ul>" + p.why.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul></div>";
     if (p.bio) out += '<div class="block"><h4>' + R.building + "</h4><p>" + esc(p.bio) + "</p></div>";
     (p.prompts || []).forEach(function (q) { out += '<div class="block"><h4>' + esc(q.q) + "</h4><p>" + esc(q.a) + "</p></div>"; });
+    if (p.interests && p.interests.length) {
+      // lo que tenéis en común va primero y resaltado
+      var com = (p.common || []).filter(function (x) { return p.interests.indexOf(x) >= 0; });
+      var rest = p.interests.filter(function (x) { return com.indexOf(x) < 0; });
+      out += '<div class="block"><h4>' + R.interestsLabel + (com.length ? ' · <em class="common">' + esc(R.inCommon(com.length)) + "</em>" : "") + '</h4><div class="goalrow likes">' +
+        com.map(function (x) { return '<span class="on">' + esc(x) + "</span>"; }).join("") + rest.map(function (x) { return "<span>" + esc(x) + "</span>"; }).join("") + "</div></div>";
+    }
     if (p.lookingFor && p.lookingFor.length) out += '<div class="block"><h4>' + R.lookingFor + '</h4><div class="goalrow">' + p.lookingFor.map(function (g) { return "<span>" + esc(g) + "</span>"; }).join("") + "</div></div>";
     return out;
   }
@@ -243,7 +250,7 @@
   var draft = null;
   function miTarjeta() {
     var first = !ME.bio || !ME.lookingFor.length;
-    draft = draft || { name: ME.name, city: ME.city, bio: ME.bio, lookingFor: ME.lookingFor.slice(), prompts: ME.prompts.slice(), whatsapp: ME.whatsapp, instagram: ME.instagram, linkedin: ME.linkedin, visible: ME.visible, photos: ME.photos.slice() };
+    draft = draft || { name: ME.name, city: ME.city, bio: ME.bio, lookingFor: ME.lookingFor.slice(), interests: (ME.interests || []).slice(), prompts: ME.prompts.slice(), whatsapp: ME.whatsapp, instagram: ME.instagram, linkedin: ME.linkedin, visible: ME.visible, photos: ME.photos.slice() };
     shell('<h1 class="ttl">' + (first ? R.welcomeTitle : R.nav.tarjeta) + "</h1><span></span>", '<div id="pbody"></div>');
     renderEdit(first);
   }
@@ -276,6 +283,12 @@
       '<p class="sec2">' + R.goals + '</p><div class="goals">' + L.goals.map(function (g) {
         return '<button type="button" class="chip" data-g="' + g.key + '" aria-pressed="' + (draft.lookingFor.indexOf(g.key) >= 0) + '">' + esc(g.label) + "</button>";
       }).join("") + "</div>" +
+      '<p class="sec2">' + R.interestsTitle + ' <span class="count" id="icount">' + esc(R.interestsCount(draft.interests.length)) + '</span></p><p class="note" style="margin-top:-4px">' + R.interestsHint + "</p>" +
+      (L.interests || []).map(function (g) {
+        return '<p class="grp">' + esc(g.title) + '</p><div class="goals pick">' + g.items.map(function (it) {
+          return '<button type="button" class="chip" data-it="' + it[0] + '" aria-pressed="' + (draft.interests.indexOf(it[0]) >= 0) + '">' + esc(it[1]) + "</button>";
+        }).join("") + "</div>";
+      }).join("") +
       '<p class="sec2">' + R.prompts + '</p><p class="note" style="margin-top:-4px">' + R.promptsHint + "</p>" + pslots +
       '<p class="sec2">' + R.contactTitle + '</p><p class="note" style="margin-top:-4px">' + R.contactHint + "</p>" +
       '<label for="wa">' + R.whatsapp + '</label><input type="text" id="wa" inputmode="tel" maxlength="30" placeholder="+34 600 000 000" value="' + esc(draft.whatsapp) + '">' +
@@ -312,13 +325,22 @@
         $$("[data-g]").forEach(function (x) { x.setAttribute("aria-pressed", draft.lookingFor.indexOf(x.dataset.g) >= 0); });
       };
     });
+    $$("[data-it]").forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.it, i = draft.interests.indexOf(k);
+        if (i >= 0) draft.interests.splice(i, 1); else if (draft.interests.length < 12) draft.interests.push(k);
+        b.setAttribute("aria-pressed", draft.interests.indexOf(k) >= 0);
+        $("#icount").textContent = R.interestsCount(draft.interests.length);
+      };
+    });
     $("#pf").addEventListener("submit", function (ev) {
       ev.preventDefault(); grab();
       var err = $("#perr");
       if (draft.bio.trim().length < 10) return (err.textContent = R.errBio);
       if (!draft.lookingFor.length) return (err.textContent = R.errGoals);
+      if (L.interests && draft.interests.length < 3) return (err.textContent = R.errInterests);
       persist().then(function () {
-        ME.bio = draft.bio; ME.lookingFor = draft.lookingFor.slice();
+        ME.bio = draft.bio; ME.lookingFor = draft.lookingFor.slice(); ME.interests = draft.interests.slice();
         toast(R.saved);
         if (first) { draft = null; location.hash = "#mesa"; if (view === "mesa") route(); }
       }).catch(function (e) { err.textContent = e.message; });

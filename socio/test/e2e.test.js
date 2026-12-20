@@ -29,6 +29,11 @@ async function signup(ctx, name, email, city, plan, face) {
   if (face) { await p.setInputFiles('.photoedit input', FACE); await p.waitForSelector('#rmph'); }
   await p.fill('#bio', name === 'Ana' ? 'una agencia de vídeo en málaga' : 'desarrollador full-stack, busco socio con agencia');
   await p.click('[data-g="socio"]');
+  // sin 3 aficiones no se puede guardar
+  await p.click('.sticky .btn');
+  ok(/al menos 3/.test(await p.textContent('#perr')), name + ': sin 3 aficiones, la tarjeta no se guarda');
+  for (const k of name === 'Ana' ? ['padel', 'vino', 'surf'] : ['padel', 'vino', 'ia']) await p.click(`[data-it="${k}"]`);
+  ok((await p.textContent('#icount')).trim() === '3 de 12', name + ': elige 3 aficiones');
   await p.fill('#wa', name === 'Ana' ? '+34 600 111 222' : '+34 611 222 333');
   await p.click('.sticky .btn'); await p.waitForSelector('.table, .empty'); await p.waitForTimeout(400);
   return p;
@@ -51,7 +56,14 @@ const seats = (p) => p.$$eval('.seat .nm', (e) => e.map((x) => x.textContent));
   // la mesa de Bruno (vacía hoy) se llena con Ana al registrarse ella
   await go(bruno, 'mesa'); await bruno.waitForSelector('.table'); await bruno.waitForTimeout(300);
   ok(JSON.stringify(await seats(bruno)) === '["Ana"]', 'la mesa de Bruno se llena con Ana al registrarse ella');
+  // en la ficha de Bruno, Ana ve lo que tienen en común
+  await ana.click('.seat[data-i="0"]'); await ana.waitForSelector('.likes');
+  const on = await ana.$$eval('.likes span.on', (e) => e.map((x) => x.textContent));
+  ok(/2 en común/.test(await ana.textContent('.common')) && JSON.stringify(on) === '["pádel","vino"]', 'en la ficha de Bruno: "2 en común", pádel y vino resaltados');
+  ok(/a los dos os gusta pádel y vino/.test(await ana.textContent('.placecard')), 'y sale como motivo para sentarlos juntos');
+  ok((await ana.$$eval('.likes span:not(.on)', (e) => e.map((x) => x.textContent))).join() === 'inteligencia artificial', 'el resto de sus aficiones, sin resaltar');
   // Ana invita a Bruno a una llamada
+  await ana.click('#bk'); await ana.waitForSelector('.table');
   await ana.click('.seat[data-i="0"]'); await ana.click('#inv'); await ana.click('[data-f="llamada"]');
   await ana.fill('#nt', '¿comparamos cómo captamos clientes?'); await ana.click('#go'); await ana.waitForSelector('.table');
   ok((await ana.$$('.seat.invited')).length === 1, 'invitación enviada (Ana → Bruno)');
